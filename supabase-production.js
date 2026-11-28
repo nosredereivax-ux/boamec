@@ -37,12 +37,6 @@
       document.getElementById("login-security").hidden = signup;
       document.getElementById("login-error").textContent = "";
     });
-    form?.addEventListener("submit", (event) => {
-      if (form.dataset.mode !== "signup") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      document.getElementById("login-error").textContent = "O cadastro está temporariamente indisponível. Tente novamente mais tarde.";
-    }, true);
     console.info("[BOAMEC] Modo local ativo (productionAuth desativado ou bibliotecas ausentes).");
     return;
   }
@@ -83,6 +77,7 @@
 
     // Auth público
     loginWithEmailPassword,
+    loginWithGoogle: signInWithGoogle,
     registerAccount,
     logoutUser: signOut,
     loadSession,
@@ -146,20 +141,6 @@
     setSignupMode(form?.dataset.mode !== "signup");
   });
 
-  document.getElementById("login-form")?.addEventListener("submit", (event) => {
-    const form = event.currentTarget;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-
-    if (form?.dataset.mode === "signup") {
-      registerAccount();
-      return;
-    }
-
-    const email = document.getElementById("login-email")?.value.trim().toLowerCase() || "";
-    const password = document.getElementById("login-password")?.value || "";
-    loginWithEmailPassword(email, password);
-  }, true);
 
   function setLoginLoading(loading) {
     const btn = document.querySelector("[data-action='login']");
@@ -450,6 +431,25 @@
         submit.disabled = false;
         submit.textContent = document.getElementById("login-form")?.dataset.mode === "signup" ? "Criar conta grátis" : "Entrar";
       }
+    }
+  }
+
+  async function signInWithGoogle() {
+    callShowLogin("Abrindo login com Google...");
+
+    try {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin },
+      });
+
+      if (error) {
+        console.error("[BOAMEC] Falha no login com Google:", error);
+        callShowLogin(`Não foi possível autenticar com o Google: ${error.message}`);
+      }
+    } catch (error) {
+      console.error("[BOAMEC] Erro inesperado no login com Google:", error);
+      callShowLogin(`Não foi possível autenticar com o Google: ${error?.message || "erro inesperado"}`);
     }
   }
 
@@ -1208,16 +1208,6 @@
   function init() {
     const googleBtn = document.querySelector("[data-action='google-login']");
     if (googleBtn) googleBtn.classList.remove("hidden");
-
-    // Substitui o loginWithGoogle placeholder do app.js pelo real com Supabase
-    window.loginWithGoogle = async function () {
-      showLogin("Abrindo login do Google...");
-      const { error } = await client.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: window.location.origin },
-      });
-      if (error) showLogin(`Não foi possível abrir o login do Google: ${error.message || "verifique o provedor no Supabase"}.`);
-    };
 
     bindOnboardingEvents();
     console.info("[BOAMEC] Backend Supabase ativo.");
