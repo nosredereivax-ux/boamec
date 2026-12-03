@@ -1,7 +1,7 @@
 const APP_URL = "https://boamec.boasolucoesdigitais.com.br";
 const PLAN_DETAILS = {
-  mensal: { title: "BOAMEC — Plano Mensal", unit_price: 97 },
-  anual: { title: "BOAMEC — Plano Anual", unit_price: 697 },
+  mensal: { title: "BOAMEC - Plano Mensal", unit_price: 97 },
+  anual: { title: "BOAMEC - Plano Anual", unit_price: 697 },
 };
 
 function send(res, status, payload) {
@@ -14,10 +14,11 @@ export default async function handler(req, res) {
     return send(res, 405, { error: "Método não permitido." });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const accessToken = process.env.MP_ACCESS_TOKEN;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const accessToken = process.env.MP_ACCESS_TOKEN?.trim();
+
   if (!supabaseUrl || !anonKey || !serviceKey || !accessToken) {
     return send(res, 500, { error: "Configuração de cobrança indisponível." });
   }
@@ -52,8 +53,15 @@ export default async function handler(req, res) {
 
     const plan = PLAN_DETAILS[plano];
     const preference = {
-      items: [{ title: plan.title, quantity: 1, currency_id: "BRL", unit_price: plan.unit_price }],
-      payer: user.email ? { email: user.email } : undefined,
+      items: [
+        {
+          id: `boamec-${plano}`,
+          title: plan.title,
+          quantity: 1,
+          currency_id: "BRL",
+          unit_price: Number(plan.unit_price),
+        },
+      ],
       external_reference: `${empresaId}|${plano}`,
       back_urls: {
         success: `${APP_URL}/?pagamento=sucesso`,
@@ -66,14 +74,30 @@ export default async function handler(req, res) {
 
     const mpResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
       method: "POST",
-      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(preference),
     });
-    if (!mpResponse.ok) return send(res, 502, { error: "O Mercado Pago não conseguiu iniciar o checkout." });
-    const result = await mpResponse.json();
-    if (!result.init_point) return send(res, 502, { error: "O Mercado Pago não retornou o endereço de pagamento." });
+
+    const result = await mpResponse.json().catch(() => ({}));
+
+    if (!mpResponse.ok) {
+      console.error("Erro Mercado Pago:", mpResponse.status, JSON.stringify(result));
+      const detail = result?.message || result?.error || `HTTP ${mpResponse.status}`;
+      return send(res, 502, {
+        error: `O Mercado Pago não conseguiu iniciar o checkout (${detail}).`,
+      });
+    }
+
+    if (!result.init_point) {
+      return send(res, 502, { error: "O Mercado Pago não retornou o endereço de pagamento." });
+    }
+
     return send(res, 200, { init_point: result.init_point });
-  } catch {
+  } catch (err) {
+    console.error("Erro interno checkout:", err);
     return send(res, 500, { error: "Não foi possível iniciar o pagamento." });
   }
 }
