@@ -11,5 +11,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "ai": "^7.1.0",
+    "zod": "^4.6.7"
   }
 }
