@@ -1,0 +1,439 @@
+/* Cadastro de produtos: lista, formulário manual e revisão de itens lidos por IA. */
+const cadastroProduto = { editandoId: "", revisao: null, arquivoManual: null, salvando: false };
+
+function openProductsModule() {
+  showModal(
+    "Módulo",
+    "Produtos",
+    `<label class="modal-search"><span data-icon="search"></span><input placeholder="Buscar produto" /></label><div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
+    `<button class="danger" data-action="new-product" type="button">Novo produto</button>`
+  );
+}
+
+function openProductForm(id = "") {
+  cadastroProduto.editandoId = id;
+  cadastroProduto.revisao = null;
+  renderCadastroProduto();
+}
+
+function renderCadastroProduto() {
+  if (cadastroProduto.revisao) return renderRevisaoProdutos();
+
+  const existente = state.products.find((p) => p.id === cadastroProduto.editandoId);
+  const bloco = existente ? "" : blocoIaProdutoHtml();
+  cadastroProduto.arquivoManual = null;
+  showModal(
+    "Produto",
+    existente ? "Editar produto" : "Novo produto",
+    `${bloco}${formularioProdutoHtml(existente || {})}`,
+    `<button data-action="close-modal" type="button">Cancelar</button>`,
+    "wide-modal"
+  );
+  ligarCadastroProduto();
+}
+
+function renderRevisaoProdutos() {
+  const itens = cadastroProduto.revisao;
+  showModal(
+    "Revisão da fatura",
+    "Revisar produtos lidos",
+    `<div class="produto-aviso" role="note"><strong>Revise antes de salvar.</strong> A IA leu a foto da fatura. Confira nomes, custos e preços; a foto de cada produto pode ser enviada em cada linha.</div>
+     <div class="produto-tabela-wrap">
+       <table class="produto-tabela">
+         <thead>
+           <tr>
+             <th scope="col">Foto</th>
+             <th scope="col">Produto lido</th>
+             <th scope="col">Código</th>
+             <th scope="col">Qtd</th>
+             <th scope="col">Custo (R$)</th>
+             <th scope="col">Venda (R$)</th>
+           </tr>
+         </thead>
+         <tbody>${itens.map(linhaRevisaoHtml).join("")}</tbody>
+       </table>
+     </div>`,
+    `<button type="button" data-produto-voltar>Voltar</button><button class="danger" type="button" data-produto-confirmar>Confirmar e salvar (${itens.length})</button>`,
+    "wide-modal"
+  );
+  ligarRevisaoProdutos();
+}
+
+function blocoIaProdutoHtml() {
+  return `<section class="produto-ia" aria-labelledby="produto-ia-titulo">
+    <div>
+      <h3 id="produto-ia-titulo">Cadastrar via Foto (IA)</h3>
+      <p>Envie a foto de uma fatura ou pedido. A IA lê os itens e monta uma tabela para você revisar antes de salvar.</p>
+    </div>
+    <div class="produto-ia-acoes">
+      <label class="produto-arquivo">
+        <span>Escolher foto</span>
+        <span class="produto-arquivo-nome" data-produto-fatura-nome>Nenhuma foto selecionada</span>
+        <input type="file" accept="image/*" data-produto-fatura />
+      </label>
+      <button class="danger" type="button" data-produto-ler disabled>Ler com IA</button>
+    </div>
+  </section>
+  <div class="produto-separador"><span>ou preencha manualmente</span></div>`;
+}
+
+function formularioProdutoHtml(produto) {
+  const previa = produto.imageUrl
+    ? `<img data-produto-preview src="${escaparHtmlProduto(produto.imageUrl)}" alt="Foto atual do produto" />`
+    : `<img data-produto-preview alt="" hidden />`;
+
+  return `<form class="produto-form" data-produto-form>
+    <label class="produto-dropzone${produto.imageUrl ? " tem-foto" : ""}" data-produto-dropzone>
+      <input type="file" accept="image/*" data-produto-imagem aria-label="Foto do produto" />
+      <span class="produto-dropzone-vazio">Adicionar foto<small>Clique ou arraste a imagem</small></span>
+      ${previa}
+    </label>
+    <div class="produto-campos">
+      <label class="field">
+        <span>Nome do Produto</span>
+        <input name="nome" required value="${escaparHtmlProduto(produto.name)}" placeholder="Ex: Cerveja Heineken 330ml" />
+      </label>
+      <div class="produto-campos-linha">
+        <label class="field">
+          <span>Código / SKU (opcional)</span>
+          <input name="codigo" value="${escaparHtmlProduto(produto.code)}" placeholder="Código de barras ou SKU" />
+        </label>
+        <label class="field">
+          <span>Estoque</span>
+          <input name="estoque" type="number" min="0" step="1" inputmode="numeric" value="${Number(produto.stockQty) || 0}" />
+        </label>
+      </div>
+      <div class="produto-campos-linha">
+        <label class="field">
+          <span>Custo (R$)</span>
+          <input name="custo" inputmode="decimal" value="${valorEditavelProduto(produto.cost)}" placeholder="0,00" />
+        </label>
+        <label class="field">
+          <span>Venda (R$)</span>
+          <input name="venda" inputmode="decimal" value="${valorEditavelProduto(produto.price)}" placeholder="0,00" />
+        </label>
+      </div>
+    </div>
+    <div class="produto-form-acoes">
+      <button class="danger" type="submit">Salvar produto</button>
+    </div>
+  </form>`;
+}
+
+function produtoResumoHtml(produto) {
+  const miniatura = produto.imageUrl
+    ? `<img class="produto-miniatura" src="${escaparHtmlProduto(produto.imageUrl)}" alt="" loading="lazy" />`
+    : `<span class="produto-miniatura produto-miniatura--vazia" aria-hidden="true"></span>`;
+
+  return `<div class="module-item">${miniatura}<div><strong>${escaparHtmlProduto(produto.code)} · ${escaparHtmlProduto(produto.name)}</strong><span>Estoque ${produto.stockQty} ${escaparHtmlProduto(produto.unit)} · Venda ${money(produto.price)}</span></div><button data-action="edit-product" data-id="${produto.id}" type="button">Abrir</button></div>`;
+}
+
+function linhaRevisaoHtml(item, indice) {
+  const miniatura = item.arquivo
+    ? `<img class="produto-miniatura" src="${URL.createObjectURL(item.arquivo)}" alt="" />`
+    : `<span class="produto-miniatura produto-miniatura--vazia" aria-hidden="true"></span>`;
+  const alerta = codigoJaCadastrado(item.codigo, "")
+    ? `<small class="produto-alerta">Código já cadastrado: o produto existente será atualizado.</small>`
+    : "";
+  const busca = item.buscaFoto
+    ? `<small class="produto-busca">Buscar foto: ${escaparHtmlProduto(item.buscaFoto)}</small>`
+    : "";
+  const numero = indice + 1;
+
+  return `<tr>
+    <td>
+      <label class="produto-foto-linha">
+        ${miniatura}
+        <span>${item.arquivo ? "Trocar" : "Adicionar"}</span>
+        <input type="file" accept="image/*" data-revisao-foto="${indice}" aria-label="Foto do produto ${numero}" />
+      </label>
+      ${busca}
+    </td>
+    <td><input aria-label="Nome do produto ${numero}" data-revisao-campo="nome" data-indice="${indice}" value="${escaparHtmlProduto(item.nome)}" /></td>
+    <td><input aria-label="Código do produto ${numero}" data-revisao-campo="codigo" data-indice="${indice}" value="${escaparHtmlProduto(item.codigo)}" />${alerta}</td>
+    <td><input type="number" min="0" step="1" aria-label="Quantidade do produto ${numero}" data-revisao-campo="quantidade" data-indice="${indice}" value="${escaparHtmlProduto(item.quantidade)}" /></td>
+    <td><input inputmode="decimal" aria-label="Custo do produto ${numero}" data-revisao-campo="custo" data-indice="${indice}" value="${escaparHtmlProduto(item.custo)}" /></td>
+    <td><input inputmode="decimal" aria-label="Venda do produto ${numero}" data-revisao-campo="venda" data-indice="${indice}" value="${escaparHtmlProduto(item.venda)}" /></td>
+  </tr>`;
+}
+
+function ligarCadastroProduto() {
+  const corpo = document.getElementById("modal-body");
+  corpo.querySelector("[data-produto-fatura]")?.addEventListener("change", atualizarArquivoFatura);
+  corpo.querySelector("[data-produto-ler]")?.addEventListener("click", (evento) => lerFaturaComIa(evento.currentTarget));
+  corpo.querySelector("[data-produto-imagem]")?.addEventListener("change", (evento) => mostrarFotoManual(evento.target));
+  corpo.querySelector("[data-produto-form]")?.addEventListener("submit", salvarFormularioManual);
+  ligarSoltarFoto(corpo.querySelector("[data-produto-dropzone]"));
+}
+
+function ligarRevisaoProdutos() {
+  const corpo = document.getElementById("modal-body");
+  corpo.querySelectorAll("[data-revisao-campo]").forEach((campo) => {
+    campo.addEventListener("input", () => {
+      cadastroProduto.revisao[Number(campo.dataset.indice)][campo.dataset.revisaoCampo] = campo.value;
+    });
+  });
+  corpo.querySelectorAll("[data-revisao-foto]").forEach((entrada) => {
+    entrada.addEventListener("change", () => {
+      cadastroProduto.revisao[Number(entrada.dataset.revisaoFoto)].arquivo = entrada.files[0] || null;
+      renderRevisaoProdutos();
+    });
+  });
+
+  const acoes = document.getElementById("modal-actions");
+  acoes.querySelector("[data-produto-voltar]").addEventListener("click", () => {
+    cadastroProduto.revisao = null;
+    renderCadastroProduto();
+  });
+  const confirmar = acoes.querySelector("[data-produto-confirmar]");
+  confirmar.addEventListener("click", () => salvarRevisaoProdutos(confirmar));
+}
+
+function ligarSoltarFoto(zona) {
+  if (!zona) return;
+  zona.addEventListener("dragover", (evento) => evento.preventDefault());
+  zona.addEventListener("drop", (evento) => {
+    evento.preventDefault();
+    const arquivo = evento.dataTransfer.files[0];
+    if (!arquivo?.type.startsWith("image/")) return;
+    const entrada = zona.querySelector("input[type=file]");
+    entrada.files = evento.dataTransfer.files;
+    entrada.dispatchEvent(new Event("change"));
+  });
+}
+
+function atualizarArquivoFatura(evento) {
+  const arquivo = evento.target.files[0];
+  document.querySelector("[data-produto-fatura-nome]").textContent = arquivo ? arquivo.name : "Nenhuma foto selecionada";
+  document.querySelector("[data-produto-ler]").disabled = !arquivo;
+}
+
+function mostrarFotoManual(entrada) {
+  const arquivo = entrada.files[0] || null;
+  cadastroProduto.arquivoManual = arquivo;
+  const zona = entrada.closest("[data-produto-dropzone]");
+  const previa = zona.querySelector("[data-produto-preview]");
+  previa.src = arquivo ? URL.createObjectURL(arquivo) : "";
+  previa.hidden = !arquivo;
+  zona.classList.toggle("tem-foto", Boolean(arquivo));
+}
+
+async function lerFaturaComIa(botao) {
+  const arquivo = document.querySelector("[data-produto-fatura]")?.files[0];
+  if (!arquivo) return;
+  if (!window.BOAMEC_BACKEND?.enabled) {
+    toast("A leitura por IA precisa do login conectado ao Supabase.");
+    return;
+  }
+
+  botao.disabled = true;
+  botao.textContent = "Lendo foto...";
+  try {
+    const canvas = await imagemComFundoBranco(arquivo, 1600);
+    const resposta = await fetch("/api/produtos/ler-documento", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${await tokenSessaoProduto()}`,
+      },
+      body: JSON.stringify({ imagem: canvas.toDataURL("image/jpeg", 0.85) }),
+    });
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error(dados.error || "Não foi possível ler a foto.");
+    if (!dados.itens?.length) throw new Error("Nenhum produto encontrado. Tente uma foto mais nítida.");
+
+    cadastroProduto.revisao = dados.itens.map(itemRevisaoDaIa);
+    renderRevisaoProdutos();
+  } catch (erro) {
+    toast(erro.message || "Falha ao ler a foto.");
+    botao.disabled = false;
+    botao.textContent = "Ler com IA";
+  }
+}
+
+async function tokenSessaoProduto() {
+  const { data, error } = await window.BOAMEC_BACKEND.client.auth.getSession();
+  if (error || !data.session) throw new Error("Sessão expirada. Entre novamente.");
+  return data.session.access_token;
+}
+
+function itemRevisaoDaIa(item) {
+  return {
+    nome: item.nome || "",
+    codigo: item.codigo || "",
+    quantidade: Number(item.quantidade) || 0,
+    custo: valorEditavelProduto(item.custo ?? 0),
+    venda: valorEditavelProduto(item.venda_sugerida ?? 0),
+    buscaFoto: item.busca_foto || "",
+    arquivo: null,
+    imagemUrl: "",
+  };
+}
+
+function salvarFormularioManual(evento) {
+  evento.preventDefault();
+  const formulario = evento.currentTarget;
+  const dados = Object.fromEntries(new FormData(formulario));
+  if (!String(dados.nome ?? "").trim()) {
+    toast("Informe o nome do produto.");
+    return;
+  }
+
+  const existente = state.products.find((p) => p.id === cadastroProduto.editandoId);
+  salvarProdutosCadastro(
+    [{
+      id: existente?.id || "",
+      nome: dados.nome,
+      codigo: dados.codigo,
+      quantidade: dados.estoque,
+      custo: dados.custo,
+      venda: dados.venda,
+      arquivo: cadastroProduto.arquivoManual,
+      imagemUrl: existente?.imageUrl || "",
+    }],
+    formulario.querySelector("[type=submit]")
+  );
+}
+
+function salvarRevisaoProdutos(botao) {
+  const itens = cadastroProduto.revisao;
+  if (itens.some((item) => !String(item.nome ?? "").trim())) {
+    toast("Preencha o nome de todos os produtos.");
+    return;
+  }
+  salvarProdutosCadastro(itens, botao);
+}
+
+async function salvarProdutosCadastro(itens, botao) {
+  if (cadastroProduto.salvando) return;
+  cadastroProduto.salvando = true;
+  definirBotaoOcupado(botao, true);
+
+  try {
+    const produtos = [];
+    for (const item of itens) {
+      const codigo = String(item.codigo ?? "").trim();
+      const anterior = state.products.find((p) => (item.id && p.id === item.id) || (codigo && p.code === codigo));
+      const imagemUrl = item.arquivo ? await enviarFotoProduto(item.arquivo) : item.imagemUrl || anterior?.imageUrl || "";
+      produtos.push(linhaProdutoParaSalvar(item, imagemUrl));
+    }
+
+    const salvos = window.BOAMEC_BACKEND?.enabled
+      ? await window.BOAMEC_BACKEND.syncSaveProducts(produtos)
+      : produtos.map((p, indice) => ({ ...p, id: p.id || `p${Date.now()}${indice}` }));
+
+    salvos.forEach(mesclarProdutoNoEstado);
+    saveState();
+    cadastroProduto.revisao = null;
+    openProductsModule();
+    toast(salvos.length === 1 ? "Produto salvo" : `${salvos.length} produtos salvos`);
+  } catch (erro) {
+    console.error("[BOAMEC] Erro ao salvar produtos:", erro);
+    toast(erro.message || "Não foi possível salvar os produtos.");
+    definirBotaoOcupado(botao, false);
+  } finally {
+    cadastroProduto.salvando = false;
+  }
+}
+
+function linhaProdutoParaSalvar(item, imagemUrl) {
+  return {
+    id: item.id || "",
+    code: String(item.codigo ?? "").trim() || gerarCodigoProduto(),
+    name: String(item.nome).trim(),
+    description: "",
+    stockQty: Math.trunc(valorMonetarioProduto(item.quantidade)),
+    cost: valorMonetarioProduto(item.custo),
+    price: valorMonetarioProduto(item.venda),
+    unit: "UN",
+    status: "ativo",
+    imageUrl: imagemUrl || "",
+  };
+}
+
+async function enviarFotoProduto(arquivo) {
+  const canvas = await imagemComFundoBranco(arquivo, 900);
+  if (!window.BOAMEC_BACKEND?.enabled) return canvas.toDataURL("image/jpeg", 0.85);
+
+  const blob = await new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (resultado) => (resultado ? resolve(resultado) : reject(new Error("Não foi possível preparar a foto."))),
+      "image/jpeg",
+      0.9
+    )
+  );
+  return window.BOAMEC_BACKEND.uploadProductImage(blob);
+}
+
+async function imagemComFundoBranco(arquivo, ladoMaximo) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const imagem = new Image();
+    imagem.src = url;
+    await imagem.decode();
+
+    const escala = Math.min(1, ladoMaximo / Math.max(imagem.naturalWidth, imagem.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(imagem.naturalWidth * escala);
+    canvas.height = Math.round(imagem.naturalHeight * escala);
+
+    const contexto = canvas.getContext("2d");
+    contexto.fillStyle = "#ffffff";
+    contexto.fillRect(0, 0, canvas.width, canvas.height);
+    contexto.drawImage(imagem, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function mesclarProdutoNoEstado(produto) {
+  const indice = state.products.findIndex((p) => p.id === produto.id || p.code === produto.code);
+  if (indice >= 0) state.products[indice] = produto;
+  else state.products.push(produto);
+}
+
+function codigoJaCadastrado(codigo, idIgnorado) {
+  const alvo = String(codigo ?? "").trim();
+  return Boolean(alvo) && state.products.some((p) => p.code === alvo && p.id !== idIgnorado);
+}
+
+function definirBotaoOcupado(botao, ocupado) {
+  if (!botao) return;
+  botao.disabled = ocupado;
+  if (ocupado) {
+    botao.dataset.textoOriginal = botao.textContent;
+    botao.textContent = "Salvando...";
+  } else {
+    botao.textContent = botao.dataset.textoOriginal || botao.textContent;
+  }
+}
+
+function gerarCodigoProduto() {
+  const sufixo = Math.floor(Math.random() * 1296).toString(36).toUpperCase().padStart(2, "0");
+  return `SKU-${Date.now().toString(36).toUpperCase()}${sufixo}`;
+}
+
+function valorMonetarioProduto(valor) {
+  const texto = String(valor ?? "").trim();
+  if (!texto) return 0;
+  const normalizado = texto.includes(",") ? texto.replace(/\./g, "").replace(",", ".") : texto;
+  const numero = Number(normalizado);
+  return Number.isFinite(numero) && numero > 0 ? Math.round(numero * 100) / 100 : 0;
+}
+
+function valorEditavelProduto(valor) {
+  if (valor === "" || valor === null || valor === undefined) return "";
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? numero.toFixed(2).replace(".", ",") : String(valor);
+}
+
+function escaparHtmlProduto(valor) {
+  return String(valor ?? "").replace(/[&<>"']/g, (caractere) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[caractere]);
+}

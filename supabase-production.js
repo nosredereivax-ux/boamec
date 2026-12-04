@@ -89,7 +89,8 @@
     loadAllData,
     syncSaveClient,
     syncSaveMechanic,
-    syncSaveProduct,
+    syncSaveProducts,
+    uploadProductImage,
     syncSaveAppointment,
     syncSaveOrder,
     syncReceiveOrder,
@@ -715,15 +716,7 @@
       // 3. Produtos
       const { data: prodsData } = await client.from("produtos").select("*");
       if (prodsData && prodsData.length > 0) {
-        state.products = prodsData.map(p => ({
-          id: p.id,
-          code: p.codigo,
-          name: p.nome,
-          description: p.descricao || "",
-          stockQty: Number(p.estoque_atual || 0),
-          unit: p.unidade || "un",
-          price: Number(p.preco_venda || 0)
-        }));
+        state.products = prodsData.map(mapearProdutoDoBanco);
       }
 
       // 4. Agenda
@@ -893,23 +886,58 @@
     }
   }
 
-  async function syncSaveProduct(productObj) {
-    const empresaId = getEmpresaId();
-    if (!empresaId) return;
+  function mapearProdutoDoBanco(p) {
+    return {
+      id: p.id,
+      code: p.codigo,
+      name: p.nome,
+      description: p.descricao || "",
+      stockQty: Number(p.estoque_atual || 0),
+      unit: p.unidade || "UN",
+      cost: Number(p.preco_custo || 0),
+      price: Number(p.preco_venda || 0),
+      status: p.status || "ativo",
+      imageUrl: p.imagem_url || ""
+    };
+  }
 
-    try {
-      await client.from("produtos").upsert({
-        empresa_id: empresaId,
-        codigo: productObj.code,
-        nome: productObj.name,
-        descricao: productObj.description || "",
-        unidade: productObj.unit || "un",
-        estoque_atual: productObj.stockQty || 0,
-        preco_venda: productObj.price || 0
-      }, { onConflict: "empresa_id,codigo" });
-    } catch (err) {
-      console.error("[BOAMEC] Erro ao salvar produto no Supabase:", err);
-    }
+  async function uploadProductImage(blob) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) throw new Error("Empresa não identificada para enviar a foto.");
+
+    const caminho = `${empresaId}/${crypto.randomUUID()}.jpg`;
+    const { error } = await client.storage.from("produtos").upload(caminho, blob, {
+      contentType: "image/jpeg",
+      cacheControl: "31536000"
+    });
+    if (error) throw error;
+    return client.storage.from("produtos").getPublicUrl(caminho).data.publicUrl;
+  }
+
+  async function syncSaveProducts(produtos) {
+    const empresaId = getEmpresaId();
+    const userId = window.BOAMEC_BACKEND.user?.id;
+    if (!empresaId || !userId) throw new Error("Sessão expirada. Entre novamente para salvar produtos.");
+
+    const linhas = produtos.map(p => ({
+      empresa_id: empresaId,
+      criado_por: userId,
+      codigo: p.code,
+      nome: p.name,
+      unidade: "UN",
+      estoque_atual: p.stockQty,
+      preco_custo: p.cost,
+      preco_venda: p.price,
+      status: "ativo",
+      imagem_url: p.imageUrl || null
+    }));
+
+    const { data, error } = await client
+      .from("produtos")
+      .upsert(linhas, { onConflict: "empresa_id,codigo" })
+      .select("*");
+    if (error) throw error;
+    return data.map(mapearProdutoDoBanco);
   }
 
   async function syncSaveAppointment(apptObj) {
