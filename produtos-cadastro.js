@@ -37,7 +37,14 @@ function renderRevisaoProdutos() {
   showModal(
     "Revisão da fatura",
     "Revisar produtos lidos",
-    `<div class="produto-aviso" role="note"><strong>Revise antes de salvar.</strong> A IA leu a foto da fatura. Confira nomes, custos e preços; a foto de cada produto pode ser enviada em cada linha.</div>
+    `     <div class="produto-aviso" role="note"><strong>Revise antes de salvar.</strong> A IA leu a foto da fatura. Confira nomes, custos e preços; a foto de cada produto pode ser enviada em cada linha.</div>
+     <div class="produto-margem-lote">
+       <label class="field">
+         <span>Margem única para todos (%)</span>
+         <input inputmode="decimal" placeholder="Ex: 40" data-margem-lote />
+       </label>
+       <button type="button" data-margem-aplicar>Aplicar a todos</button>
+     </div>
      <div class="produto-tabela-wrap">
        <table class="produto-tabela">
          <thead>
@@ -45,9 +52,10 @@ function renderRevisaoProdutos() {
              <th scope="col">Foto</th>
              <th scope="col">Produto lido</th>
              <th scope="col">Código</th>
-             <th scope="col">Qtd</th>
-             <th scope="col">Custo (R$)</th>
-             <th scope="col">Venda (R$)</th>
+             <th scope="col" class="produto-coluna-numero">Qtd</th>
+             <th scope="col" class="produto-coluna-numero">Custo (R$)</th>
+             <th scope="col" class="produto-coluna-numero">Margem (%)</th>
+             <th scope="col" class="produto-coluna-numero">Venda (R$)</th>
            </tr>
          </thead>
          <tbody>${itens.map(linhaRevisaoHtml).join("")}</tbody>
@@ -103,10 +111,14 @@ function formularioProdutoHtml(produto) {
           <input name="estoque" type="number" min="0" step="1" inputmode="numeric" value="${Number(produto.stockQty) || 0}" />
         </label>
       </div>
-      <div class="produto-campos-linha">
+      <div class="produto-campos-linha produto-campos-linha--tres">
         <label class="field">
           <span>Custo (R$)</span>
           <input name="custo" inputmode="decimal" value="${valorEditavelProduto(produto.cost)}" placeholder="0,00" />
+        </label>
+        <label class="field">
+          <span>Margem (%)</span>
+          <input name="margem" inputmode="decimal" value="${margemDeCustoVenda(produto.cost, produto.price)}" placeholder="Ex: 40" />
         </label>
         <label class="field">
           <span>Venda (R$)</span>
@@ -149,11 +161,12 @@ function linhaRevisaoHtml(item, indice) {
       </label>
       ${busca}
     </td>
-    <td><input aria-label="Nome do produto ${numero}" data-revisao-campo="nome" data-indice="${indice}" value="${escaparHtmlProduto(item.nome)}" /></td>
+    <td class="produto-coluna-nome"><input title="${escaparHtmlProduto(item.nome)}" aria-label="Nome do produto ${numero}" data-revisao-campo="nome" data-indice="${indice}" value="${escaparHtmlProduto(item.nome)}" /></td>
     <td><input aria-label="Código do produto ${numero}" data-revisao-campo="codigo" data-indice="${indice}" value="${escaparHtmlProduto(item.codigo)}" />${alerta}</td>
     <td><input type="number" min="0" step="1" aria-label="Quantidade do produto ${numero}" data-revisao-campo="quantidade" data-indice="${indice}" value="${escaparHtmlProduto(item.quantidade)}" /></td>
-    <td><input inputmode="decimal" aria-label="Custo do produto ${numero}" data-revisao-campo="custo" data-indice="${indice}" value="${escaparHtmlProduto(item.custo)}" /></td>
-    <td><input inputmode="decimal" aria-label="Venda do produto ${numero}" data-revisao-campo="venda" data-indice="${indice}" value="${escaparHtmlProduto(item.venda)}" /></td>
+    <td class="produto-coluna-numero"><input inputmode="decimal" aria-label="Custo do produto ${numero}" data-revisao-campo="custo" data-indice="${indice}" value="${escaparHtmlProduto(item.custo)}" /></td>
+    <td class="produto-coluna-numero"><input inputmode="decimal" aria-label="Margem do produto ${numero}" data-revisao-campo="margem" data-indice="${indice}" value="${escaparHtmlProduto(item.margem)}" /></td>
+    <td class="produto-coluna-numero"><input inputmode="decimal" aria-label="Venda do produto ${numero}" data-revisao-campo="venda" data-indice="${indice}" value="${escaparHtmlProduto(item.venda)}" /></td>
   </tr>`;
 }
 
@@ -163,6 +176,7 @@ function ligarCadastroProduto() {
   corpo.querySelector("[data-produto-ler]")?.addEventListener("click", (evento) => lerFaturaComIa(evento.currentTarget));
   corpo.querySelector("[data-produto-imagem]")?.addEventListener("change", (evento) => mostrarFotoManual(evento.target));
   corpo.querySelector("[data-produto-form]")?.addEventListener("submit", salvarFormularioManual);
+  ligarCalculoMargemFormulario(corpo.querySelector("[data-produto-form]"));
   ligarSoltarFoto(corpo.querySelector("[data-produto-dropzone]"));
 }
 
@@ -170,9 +184,16 @@ function ligarRevisaoProdutos() {
   const corpo = document.getElementById("modal-body");
   corpo.querySelectorAll("[data-revisao-campo]").forEach((campo) => {
     campo.addEventListener("input", () => {
-      cadastroProduto.revisao[Number(campo.dataset.indice)][campo.dataset.revisaoCampo] = campo.value;
+      const indice = Number(campo.dataset.indice);
+      const chave = campo.dataset.revisaoCampo;
+      cadastroProduto.revisao[indice][chave] = campo.value;
+      if (chave === "nome") campo.title = campo.value;
+      Object.entries(precoCalculado(cadastroProduto.revisao[indice], chave) ?? {}).forEach(([chaveCalculada, valor]) => {
+        atualizarCampoRevisao(indice, chaveCalculada, valor);
+      });
     });
   });
+  corpo.querySelector("[data-margem-aplicar]").addEventListener("click", aplicarMargemATodos);
   corpo.querySelectorAll("[data-revisao-foto]").forEach((entrada) => {
     entrada.addEventListener("change", () => {
       cadastroProduto.revisao[Number(entrada.dataset.revisaoFoto)].arquivo = entrada.files[0] || null;
@@ -258,12 +279,15 @@ async function tokenSessaoProduto() {
 }
 
 function itemRevisaoDaIa(item) {
+  const custo = valorEditavelProduto(item.custo ?? "");
+  const venda = valorEditavelProduto(item.venda_sugerida ?? "");
   return {
     nome: item.nome || "",
     codigo: item.codigo || "",
     quantidade: Number(item.quantidade) || 0,
-    custo: valorEditavelProduto(item.custo ?? 0),
-    venda: valorEditavelProduto(item.venda_sugerida ?? 0),
+    custo,
+    margem: margemDeCustoVenda(custo, venda),
+    venda,
     buscaFoto: item.busca_foto || "",
     arquivo: null,
     imagemUrl: "",
@@ -426,6 +450,77 @@ function valorEditavelProduto(valor) {
   if (valor === "" || valor === null || valor === undefined) return "";
   const numero = Number(valor);
   return Number.isFinite(numero) ? numero.toFixed(2).replace(".", ",") : String(valor);
+}
+
+function numeroDecimalProduto(valor) {
+  const texto = String(valor ?? "").trim();
+  if (!texto) return Number.NaN;
+  const normalizado = texto.includes(",") ? texto.replace(/\./g, "").replace(",", ".") : texto;
+  return Number(normalizado);
+}
+
+function margemDeCustoVenda(custo, venda) {
+  const custoNumero = numeroDecimalProduto(custo);
+  const vendaNumero = numeroDecimalProduto(venda);
+  if (!(custoNumero > 0) || !Number.isFinite(vendaNumero)) return "";
+  return valorEditavelProduto(((vendaNumero - custoNumero) / custoNumero) * 100);
+}
+
+function vendaDeCustoMargem(custo, margem) {
+  const custoNumero = numeroDecimalProduto(custo);
+  const margemNumero = numeroDecimalProduto(margem);
+  if (!(custoNumero > 0) || !Number.isFinite(margemNumero)) return null;
+  return valorEditavelProduto(custoNumero * (1 + margemNumero / 100));
+}
+
+// Venda = Custo * (1 + Margem / 100). Editar Custo ou Margem recalcula a Venda; editar a Venda recalcula a Margem.
+function precoCalculado(precos, origem) {
+  if (!["custo", "margem", "venda"].includes(origem)) return null;
+  if (origem === "venda") {
+    const margem = margemDeCustoVenda(precos.custo, precos.venda);
+    return margem === "" ? null : { margem };
+  }
+  const venda = vendaDeCustoMargem(precos.custo, precos.margem);
+  return venda === null ? null : { venda };
+}
+
+function ligarCalculoMargemFormulario(formulario) {
+  if (!formulario) return;
+  const campos = {
+    custo: formulario.querySelector("[name=custo]"),
+    margem: formulario.querySelector("[name=margem]"),
+    venda: formulario.querySelector("[name=venda]"),
+  };
+  Object.entries(campos).forEach(([origem, campo]) => {
+    campo.addEventListener("input", () => {
+      const precos = { custo: campos.custo.value, margem: campos.margem.value, venda: campos.venda.value };
+      Object.entries(precoCalculado(precos, origem) ?? {}).forEach(([chave, valor]) => {
+        campos[chave].value = valor;
+      });
+    });
+  });
+}
+
+function atualizarCampoRevisao(indice, chave, valor) {
+  cadastroProduto.revisao[indice][chave] = valor;
+  const campo = document.querySelector(`[data-revisao-campo="${chave}"][data-indice="${indice}"]`);
+  if (campo) campo.value = valor;
+}
+
+function aplicarMargemATodos() {
+  const campoLote = document.querySelector("[data-margem-lote]");
+  const margemNumero = numeroDecimalProduto(campoLote.value);
+  if (!Number.isFinite(margemNumero)) {
+    toast("Informe uma margem válida.");
+    return;
+  }
+  const margem = valorEditavelProduto(margemNumero);
+  campoLote.value = margem;
+  cadastroProduto.revisao.forEach((item, indice) => {
+    atualizarCampoRevisao(indice, "margem", margem);
+    const venda = vendaDeCustoMargem(item.custo, margem);
+    if (venda !== null) atualizarCampoRevisao(indice, "venda", venda);
+  });
 }
 
 function escaparHtmlProduto(valor) {

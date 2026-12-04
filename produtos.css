@@ -163,6 +163,36 @@
   justify-content: flex-end;
 }
 
+.modal-card.wide-modal:has(.produto-tabela-wrap) {
+  width: min(1152px, calc(100vw - 32px));
+  max-width: min(1152px, calc(100vw - 32px));
+}
+
+.produto-margem-lote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.produto-margem-lote .field {
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+
+.produto-tabela .produto-coluna-nome {
+  min-width: 260px;
+}
+
+.produto-tabela .produto-coluna-numero {
+  width: 112px;
+}
+
+.produto-tabela .produto-coluna-numero input {
+  text-align: right;
+}
+
 .produto-aviso {
   padding: 12px 14px;
   border-left: 3px solid var(--amber);
@@ -181,7 +211,7 @@
 
 .produto-tabela {
   width: 100%;
-  min-width: 680px;
+  min-width: 900px;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -278,5 +308,9 @@
 
   .produto-campos-linha {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .produto-campos-linha--tres {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
