@@ -91,12 +91,12 @@ function formularioProdutoHtml(produto) {
     <div class="produto-campos">
       <label class="field">
         <span>Nome do Produto</span>
-        <input name="nome" required value="${escaparHtmlProduto(produto.name)}" placeholder="Ex: Cerveja Heineken 330ml" />
+        <input name="nome" required value="${escaparHtmlProduto(produto.name)}" placeholder="Ex: Filtro de Óleo Fram PH5949" />
       </label>
       <div class="produto-campos-linha">
         <label class="field">
           <span>Código / SKU (opcional)</span>
-          <input name="codigo" value="${escaparHtmlProduto(produto.code)}" placeholder="Código de barras ou SKU" />
+          <input name="codigo" value="${escaparHtmlProduto(produto.code)}" placeholder="Ex: PH5949 ou código do fabricante" />
         </label>
         <label class="field">
           <span>Estoque</span>
