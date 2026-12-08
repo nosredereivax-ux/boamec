@@ -93,6 +93,7 @@
     uploadProductImage,
     syncSaveAppointment,
     syncSaveOrder,
+    syncSavePdvSale,
     syncReceiveOrder,
     syncPayPayable,
     syncPayCommissions,
@@ -1046,6 +1047,109 @@
     } catch (err) {
       console.error("[BOAMEC] Erro ao salvar OS no Supabase:", err);
     }
+  }
+
+  const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  async function syncSavePdvSale(venda) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) throw new Error("Empresa não identificada para registrar a venda.");
+
+    const itens = venda.items || [];
+    const numero = Number(venda.numero);
+    const numeroFormatado = String(numero).padStart(4, "0");
+    const agora = new Date().toISOString();
+    const cliente = venda.clientName || "Venda Balcão / Consumidor Final";
+    const formaPagamento = venda.paymentMethod || "Pix";
+    const subtotal = Number(venda.subtotal || 0);
+    const desconto = Number(venda.discount || 0);
+    const total = Number(venda.total || 0);
+    const valorPecas = itens.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
+
+    const { data: osCriada, error: osErr } = await client
+      .from("ordens_servico")
+      .insert({
+        empresa_id: empresaId,
+        numero,
+        cliente_nome: cliente,
+        veiculo: "Venda avulsa (PDV)",
+        relato_cliente: `Venda PDV (${formaPagamento})`,
+        status: "Paga",
+        valor_mao_obra: 0,
+        valor_pecas: valorPecas,
+        valor_desconto: desconto,
+        valor_total: total,
+        pago: true,
+        forma_pagamento: formaPagamento,
+        data_finalizacao: agora,
+        data_pagamento: agora,
+      })
+      .select("id")
+      .single();
+    if (osErr) throw osErr;
+    const osId = osCriada.id;
+
+    if (itens.length) {
+      const { error: itensErr } = await client.from("os_itens").insert(
+        itens.map((item) => ({
+          empresa_id: empresaId,
+          os_id: osId,
+          produto_id: UUID_PATTERN.test(String(item.id)) ? item.id : null,
+          tipo: "peca",
+          descricao: item.name,
+          quantidade: Number(item.qty),
+          valor_unitario: Number(item.price || 0),
+        }))
+      );
+      if (itensErr) throw itensErr;
+    }
+
+    const { error: finErr } = await client.from("financeiro_movimentacoes").insert({
+      empresa_id: empresaId,
+      os_id: osId,
+      tipo: "receber",
+      descricao: `Venda PDV #${numeroFormatado} - ${cliente}`,
+      categoria: "Venda PDV",
+      valor: subtotal,
+      desconto,
+      valor_pago: total,
+      forma_pagamento: formaPagamento,
+      status: "pago",
+      data_pagamento: agora,
+    });
+    if (finErr) throw finErr;
+
+    for (const item of itens) {
+      if (!UUID_PATTERN.test(String(item.id))) continue;
+      const quantidade = Number(item.qty);
+
+      const { data: produto, error: produtoErr } = await client
+        .from("produtos")
+        .select("estoque_atual")
+        .eq("id", item.id)
+        .single();
+      if (produtoErr) throw produtoErr;
+
+      const { error: estoqueErr } = await client
+        .from("produtos")
+        .update({ estoque_atual: Math.max(0, Number(produto.estoque_atual || 0) - quantidade) })
+        .eq("id", item.id);
+      if (estoqueErr) throw estoqueErr;
+
+      const { error: movErr } = await client.from("estoque_movimentacoes").insert({
+        empresa_id: empresaId,
+        produto_id: item.id,
+        tipo: "saida",
+        quantidade,
+        valor_unitario: Number(item.price || 0),
+        origem: "PDV",
+        observacao: `Venda PDV #${numeroFormatado}`,
+        data_movimento: agora,
+      });
+      if (movErr) throw movErr;
+    }
+
+    return { osId, numero };
   }
 
   async function syncReceiveOrder(orderObj) {
