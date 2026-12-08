@@ -149,6 +149,10 @@
             <span data-icon="wallet"></span>
             <span>Financeiro</span>
           </button>
+          <button class="nav-item" data-screen="pdv" type="button">
+            <span data-icon="cart"></span>
+            <span>PDV</span>
+          </button>
           <button class="nav-item" data-action="open-module" data-module="Clientes" type="button">
             <span data-icon="user"></span>
             <span>Clientes</span>
@@ -497,6 +501,8 @@
           </div>
         </section>
 
+        <section class="screen" id="screen-pdv" aria-labelledby="pdv-title"></section>
+
         <section class="screen" id="screen-reports" aria-labelledby="reports-title">
           <header class="topbar compact">
             <div>
@@ -603,6 +609,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./app.js?v=2"></script>
     <script src="./produtos-cadastro.js?v=1"></script>
+    <script src="./pdv.js?v=1"></script>
     <script src="./supabase-production.js?v=4"></script>
   </body>
 </html>

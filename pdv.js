@@ -148,20 +148,18 @@
       return;
     }
 
-    // Baixa estoque no estado local
-    const updatedProducts = [];
     for (const item of pdvState.cart) {
       const prod = (state.products || []).find((p) => String(p.id) === String(item.id));
       if (prod) {
         const nextStock = Math.max(0, getProductStock(prod) - item.qty);
         prod.stockQty = nextStock;
         prod.estoque_atual = nextStock;
-        updatedProducts.push(prod);
       }
     }
 
     // Registra venda concluída também como OS paga/balcão ou registro rápido no estado
-    const saleId = `PDV-${String(++state.sequence).padStart(4, "0")}`;
+    const saleNumber = ++state.sequence;
+    const saleId = String(saleNumber).padStart(4, "0");
     const saleRecord = {
       id: saleId,
       client: pdvState.clientName.trim() || "Venda Balcão / Consumidor Final",
@@ -188,23 +186,20 @@
     state.orders = [saleRecord, ...(state.orders || [])];
     if (typeof saveState === "function") saveState();
 
-    // Sincroniza com Supabase se ativo
-    if (window.BOAMEC_BACKEND?.enabled) {
+    let syncError = null;
+    if (window.BOAMEC_BACKEND?.enabled && typeof window.BOAMEC_BACKEND.syncSavePdvSale === "function") {
       try {
-        if (typeof window.BOAMEC_BACKEND.syncSaveProducts === "function" && updatedProducts.length) {
-          await window.BOAMEC_BACKEND.syncSaveProducts(updatedProducts);
-        }
-        if (typeof window.BOAMEC_BACKEND.syncSavePdvSale === "function") {
-          await window.BOAMEC_BACKEND.syncSavePdvSale({
-            items: pdvState.cart,
-            clientName: saleRecord.client,
-            paymentMethod: pdvState.paymentMethod,
-            subtotal,
-            discount,
-            total,
-          });
-        }
+        await window.BOAMEC_BACKEND.syncSavePdvSale({
+          numero: saleNumber,
+          items: pdvState.cart,
+          clientName: saleRecord.client,
+          paymentMethod: pdvState.paymentMethod,
+          subtotal,
+          discount,
+          total,
+        });
       } catch (err) {
+        syncError = err;
         console.error("[BOAMEC PDV] Erro ao sincronizar venda:", err);
       }
     }
@@ -228,7 +223,13 @@
 
     renderPdvScreen();
     if (typeof renderAll === "function") renderAll();
-    if (typeof toast === "function") toast("Venda finalizada com sucesso!");
+    if (typeof toast === "function") {
+      toast(
+        syncError
+          ? "Venda salva localmente, mas não sincronizou com o servidor."
+          : "Venda finalizada com sucesso!"
+      );
+    }
   }
 
   function printPdvReceipt() {
@@ -539,6 +540,14 @@
       renderPdvScreen();
     }
   });
+
+  const openScreen = window.setScreen;
+  window.setScreen = function (screen) {
+    openScreen(screen);
+    if (screen === "pdv" && document.getElementById("screen-pdv")?.classList.contains("active")) {
+      renderPdvScreen();
+    }
+  };
 
   window.BOAMEC_PDV = {
     render: renderPdvScreen,
