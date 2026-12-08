@@ -1,9 +1,25 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, "..");
+
+function loadDevelopmentEnv() {
+  const envPath = join(projectRoot, ".env.development.local");
+  if (!existsSync(envPath)) return;
+
+  for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (!match) continue;
+
+    const [, name, rawValue] = match;
+    if (process.env[name] !== undefined) continue;
+    process.env[name] = rawValue.trim().replace(/^(['"])(.*)\1$/, "$2");
+  }
+}
+
+loadDevelopmentEnv();
 
 const supabaseUrl =
   process.env.SUPABASE_URL ||
