@@ -28,7 +28,8 @@
     postSaleModalOpen: false,
     quickSaleMode: false,
     clockTimer: null,
-    remoteProducts: []
+    remoteProducts: [],
+    isPdvActive: false
   };
 
   const $pdv = (selector, root = document) => root.querySelector(selector);
@@ -115,20 +116,6 @@
     return window.state || {};
   }
 
-  function clearExternalQuickSaleFlags() {
-    pdvState.postSaleModalOpen = false;
-    pdvState.quickSaleMode = false;
-
-    const st = getAppState();
-    if (st && typeof st === "object") {
-      if ("pdvQuickSaleOpen" in st) st.pdvQuickSaleOpen = false;
-      if ("quickSaleOpen" in st) st.quickSaleOpen = false;
-      if ("pdvMode" in st && st.pdvMode !== "home") st.pdvMode = "home";
-      if ("pdvSubscreen" in st) st.pdvSubscreen = null;
-      if ("pdvView" in st && st.pdvView !== "home") st.pdvView = "home";
-    }
-  }
-
   function findMainWorkspaceHost() {
     const candidates = [
       $pdv("main .content"),
@@ -158,20 +145,39 @@
       container = document.createElement("section");
       container.id = "screen-pdv";
       container.dataset.screen = "pdv";
-      container.style.cssText = "padding:20px;width:100%;box-sizing:border-box;";
+      container.style.cssText = "padding:20px;width:100%;box-sizing:border-box;display:none;";
       host.appendChild(container);
     }
-    container.style.display = "block";
-    container.classList.remove("hidden", "d-none");
-    container.classList.add("active");
     return container;
   }
 
-  function isPdvScreenActive() {
-    const screen = $pdv("#screen-pdv");
-    if (screen && screen.offsetParent !== null) return true;
-    const text = document.body?.innerText || "";
-    return text.includes("PDV — Venda avulsa") || text.includes("BOAMEC PDV");
+  function hidePdvScreen() {
+    pdvState.isPdvActive = false;
+    closeModal();
+    const container = $pdv("#screen-pdv");
+    if (container) {
+      container.style.display = "none";
+      container.classList.remove("active");
+      container.innerHTML = "";
+    }
+  }
+
+  function showPdvHomeScreen() {
+    pdvState.isPdvActive = true;
+    const container = ensurePdvContainer();
+
+    $$pdv('[id^="screen-"]').forEach((el) => {
+      if (el.id === "screen-pdv") {
+        el.style.display = "block";
+        el.classList.remove("hidden", "d-none");
+        el.classList.add("active");
+      } else {
+        el.style.display = "none";
+        el.classList.remove("active");
+      }
+    });
+
+    renderPdvScreen(container);
   }
 
   function getOperatorInfo() {
@@ -212,16 +218,11 @@
     for (const key of keys) {
       if (Array.isArray(rootObj[key])) {
         products.push(...rootObj[key]);
-        for (const item of rootObj[key]) {
-          if (item && typeof item === "object") {
-            collectProductArrays(item, visited, products);
-          }
-        }
       }
     }
 
     for (const value of Object.values(rootObj)) {
-      if (value && typeof value === "object") {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
         collectProductArrays(value, visited, products);
       }
     }
@@ -241,7 +242,7 @@
   }
 
   function getProductsList() {
-    const sources = [getAppState(), window.state, getProductsFromStorage(), window];
+    const sources = [getAppState(), window.state, getProductsFromStorage()];
     const products = sources.flatMap((source) =>
       Array.isArray(source) ? source : collectProductArrays(source)
     );
@@ -249,6 +250,8 @@
     const uniqueProducts = new Map();
     for (const product of products) {
       if (!product || typeof product !== "object") continue;
+      if (product.status && String(product.status).toLowerCase() === "inativo") continue;
+
       const id =
         product.id ??
         product.uuid ??
@@ -464,7 +467,7 @@
       movements: []
     };
     savePersistedPdv();
-    renderPdvScreen();
+    if (pdvState.isPdvActive) renderPdvScreen();
     openModal(
       "Caixa aberto",
       `
@@ -514,7 +517,7 @@
 
     savePersistedPdv();
     closeModal();
-    renderPdvScreen();
+    if (pdvState.isPdvActive) renderPdvScreen();
     notify(
       type === "supply" ? "Suprimento registrado no caixa." : "Sangria registrada no caixa.",
       "success"
@@ -539,7 +542,7 @@
     pdvState.lastClosingBalance = counted;
     pdvState.cashSession = null;
     savePersistedPdv();
-    renderPdvScreen();
+    if (pdvState.isPdvActive) renderPdvScreen();
     openClosingReportModal(closedSession);
   }
 
@@ -566,22 +569,17 @@
   }
 
   function addProductToCart(prod, qtyToAdd = null) {
+    if (!prod) return false;
     const qty = Math.max(1, Number(qtyToAdd ?? pdvState.quantity) || 1);
-    const id = getProductId(prod);
+    const id = String(getProductId(prod));
     const name = getProductName(prod);
     const code = getProductCode(prod);
     const price = getProductPrice(prod);
     const stock = getProductStock(prod);
 
-    if (stock !== null && stock <= 0) {
-      notify(`Produto "${name}" sem estoque disponível.`, "warning");
-      return;
-    }
-
-    const existing = pdvState.cart.find((item) => item.id === id);
+    const existing = pdvState.cart.find((item) => String(item.id) === id);
     if (existing) {
-      const nextQty = stock !== null ? Math.min(stock, existing.qty + qty) : existing.qty + qty;
-      existing.qty = nextQty;
+      existing.qty += qty;
       if (!existing.price && price) existing.price = price;
     } else {
       pdvState.cart.push({
@@ -594,6 +592,9 @@
         rawProduct: prod
       });
     }
+
+    notify(`Adicionado: ${qty}x ${name}`, "success");
+    return true;
   }
 
   function updateCartItemQty(index, delta) {
@@ -602,9 +603,6 @@
     const nextQty = item.qty + delta;
     if (nextQty <= 0) {
       pdvState.cart.splice(index, 1);
-    } else if (item.stock !== null && nextQty > item.stock) {
-      notify(`Quantidade máxima em estoque para "${item.name}": ${item.stock}.`, "warning");
-      return;
     } else {
       item.qty = nextQty;
     }
@@ -708,7 +706,7 @@
     pdvState.activeOrder = null;
     pdvState.customerLabel = "Venda Balcão / Consumidor Final";
     closeModal();
-    renderPdvScreen();
+    if (pdvState.isPdvActive) renderPdvScreen();
     await openQuickSaleModal();
   }
 
@@ -797,7 +795,7 @@
     pdvState.customerLabel = "Venda Balcão / Consumidor Final";
 
     savePersistedPdv();
-    renderPdvScreen();
+    if (pdvState.isPdvActive) renderPdvScreen();
     notify(`Venda ${saleCode} finalizada (${formatMoney(saleRecord.total)}).`, "success");
     openPostSaleModal(saleRecord);
   }
@@ -810,7 +808,7 @@
       backdrop.style.cssText =
         "position:fixed;inset:0;background:rgba(15,23,42,0.45);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;";
       backdrop.innerHTML = `
-        <div id="pdv-modal-card" style="background:#fff;border-radius:16px;max-width:740px;width:100%;max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 45px rgba(15,23,42,0.22);position:relative;">
+        <div id="pdv-modal-card" style="background:#fff;border-radius:16px;max-width:780px;width:100%;max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 45px rgba(15,23,42,0.22);position:relative;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
             <h3 id="pdv-modal-title" style="margin:0;font-size:18px;color:#0f172a;"></h3>
             <button type="button" id="pdv-modal-close" aria-label="Fechar" style="border:none;background:#f1f5f9;color:#334155;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;">✕</button>
@@ -842,6 +840,7 @@
 
   function closeModal() {
     pdvState.postSaleModalOpen = false;
+    pdvState.quickSaleMode = false;
     const backdrop = $pdv("#pdv-modal-backdrop");
     if (backdrop) backdrop.style.display = "none";
   }
@@ -1048,6 +1047,8 @@
     $pdv("#pdv-print-report-btn")?.addEventListener("click", () => printHtmlContent(reportHtml));
   }
 
+  let currentQuickSaleCatalog = [];
+
   function renderQuickSaleDynamicSections(keepSearchFocus = false, keepDiscountFocus = false) {
     const backdrop = ensureModalRoot();
     const resultsBox = $pdv("#pdv-quick-results", backdrop);
@@ -1057,7 +1058,7 @@
     const discountInput = $pdv("#pdv-modal-discount", backdrop);
 
     const query = (pdvState.searchQuery || "").trim().toLowerCase();
-    const filteredProducts = getProductsList().filter((p) => {
+    currentQuickSaleCatalog = getProductsList().filter((p) => {
       if (!query) return true;
       const name = getProductName(p).toLowerCase();
       const code = getProductCode(p).toLowerCase();
@@ -1065,9 +1066,9 @@
     });
 
     if (resultsBox) {
-      resultsBox.innerHTML = filteredProducts.length
-        ? filteredProducts
-            .slice(0, 20)
+      resultsBox.innerHTML = currentQuickSaleCatalog.length
+        ? currentQuickSaleCatalog
+            .slice(0, 30)
             .map((p, idx) => {
               const stock = getProductStock(p);
               const stockLabel = stock === null ? "" : ` • Estoque: ${stock}`;
@@ -1075,33 +1076,18 @@
               return `
                 <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div>
-                    <div style="font-weight:600;font-size:14px;">${getProductName(p)}</div>
+                    <div style="font-weight:600;font-size:14px;color:#0f172a;">${getProductName(p)}</div>
                     <div style="font-size:12px;color:#64748b;">${codeLabel}${stockLabel}</div>
                   </div>
-                  <div style="text-align:right;">
-                    <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${formatMoney(getProductPrice(p))}</div>
-                    <button type="button" class="pdv-btn pdv-btn-primary" data-pdv-add-prod-id="${encodeURIComponent(String(getProductId(p) ?? idx))}" style="padding:6px 10px;font-size:12px;">Adicionar</button>
+                  <div style="text-align:right;flex-shrink:0;">
+                    <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:4px;">${formatMoney(getProductPrice(p))}</div>
+                    <button type="button" class="pdv-btn pdv-btn-primary pdv-add-item-btn" data-pdv-prod-index="${idx}" style="padding:6px 12px;font-size:12px;">Adicionar</button>
                   </div>
                 </div>
               `;
             })
             .join("")
         : `<div style="padding:20px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:10px;">Nenhum produto encontrado para "${pdvState.searchQuery}".</div>`;
-
-      $$pdv("[data-pdv-add-prod-id]", resultsBox).forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const targetId = decodeURIComponent(btn.dataset.pdvAddProdId || "");
-          const chosen =
-            filteredProducts.find((item, i) => String(getProductId(item) ?? i) === targetId) ||
-            filteredProducts[0];
-          if (chosen) {
-            const qtyInput = $pdv("#pdv-modal-qty", backdrop);
-            pdvState.quantity = Math.max(1, parseInt(qtyInput?.value, 10) || pdvState.quantity || 1);
-            addProductToCart(chosen, pdvState.quantity);
-            renderQuickSaleDynamicSections(false, false);
-          }
-        });
-      });
     }
 
     if (cartBox) {
@@ -1109,30 +1095,21 @@
         ? pdvState.cart
             .map(
               (item, i) => `
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;gap:8px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #e2e8f0;gap:8px;">
                   <div>
-                    <div style="font-weight:600;font-size:13px;">${item.name}</div>
-                    <div style="font-size:12px;color:#64748b;">${formatMoney(item.price)} un.</div>
+                    <div style="font-weight:600;font-size:13px;color:#0f172a;">${item.name}</div>
+                    <div style="font-size:12px;color:#64748b;">${item.qty}x ${formatMoney(item.price)} = <strong>${formatMoney(item.qty * item.price)}</strong></div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;">
-                    <button type="button" data-pdv-qty-delta="-1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">-</button>
-                    <span style="min-width:22px;text-align:center;font-weight:600;">${item.qty}</span>
-                    <button type="button" data-pdv-qty-delta="1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">+</button>
+                    <button type="button" class="pdv-qty-btn" data-pdv-qty-delta="-1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:700;">-</button>
+                    <span style="min-width:22px;text-align:center;font-weight:700;">${item.qty}</span>
+                    <button type="button" class="pdv-qty-btn" data-pdv-qty-delta="1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:700;">+</button>
                   </div>
                 </div>
               `
             )
             .join("")
         : `<div style="padding:16px;text-align:center;color:#64748b;font-size:13px;">Carrinho vazio. Clique em um produto para adicionar.</div>`;
-
-      $$pdv("[data-pdv-qty-delta]", cartBox).forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const cIdx = Number(btn.dataset.pdvCartIdx);
-          const delta = Number(btn.dataset.pdvQtyDelta);
-          updateCartItemQty(cIdx, delta);
-          renderQuickSaleDynamicSections(false, false);
-        });
-      });
     }
 
     if (totalsBox) {
@@ -1192,7 +1169,7 @@
                 <input id="pdv-modal-search" type="text" value="${pdvState.searchQuery}" placeholder="Digite o nome ou código..." autocomplete="off" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px;" />
               </div>
             </div>
-            <div id="pdv-quick-results" style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;"></div>
+            <div id="pdv-quick-results" style="display:flex;flex-direction:column;gap:8px;max-height:310px;overflow:auto;"></div>
           </div>
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;">
             <div>
@@ -1235,8 +1212,42 @@
     );
 
     const backdrop = ensureModalRoot();
+    const resultsBox = $pdv("#pdv-quick-results", backdrop);
+    const cartBox = $pdv("#pdv-quick-cart-items", backdrop);
     const searchInput = $pdv("#pdv-modal-search", backdrop);
     const discountInput = $pdv("#pdv-modal-discount", backdrop);
+
+    if (resultsBox && !resultsBox.dataset.boundAdd) {
+      resultsBox.dataset.boundAdd = "1";
+      resultsBox.addEventListener("click", (e) => {
+        const addBtn = e.target.closest(".pdv-add-item-btn");
+        if (!addBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = Number(addBtn.dataset.pdvProdIndex);
+        const chosen = currentQuickSaleCatalog[idx];
+        if (!chosen) return;
+        const qtyInput = $pdv("#pdv-modal-qty", backdrop);
+        pdvState.quantity = Math.max(1, parseInt(qtyInput?.value, 10) || pdvState.quantity || 1);
+        addProductToCart(chosen, pdvState.quantity);
+        renderQuickSaleDynamicSections(false, false);
+      });
+    }
+
+    if (cartBox && !cartBox.dataset.boundQty) {
+      cartBox.dataset.boundQty = "1";
+      cartBox.addEventListener("click", (e) => {
+        const qtyBtn = e.target.closest(".pdv-qty-btn");
+        if (!qtyBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const cIdx = Number(qtyBtn.dataset.pdvCartIdx);
+        const delta = Number(qtyBtn.dataset.pdvQtyDelta);
+        updateCartItemQty(cIdx, delta);
+        renderQuickSaleDynamicSections(false, false);
+      });
+    }
+
     searchInput?.focus();
 
     $pdv("#pdv-modal-qty", backdrop)?.addEventListener("input", (e) => {
@@ -1334,7 +1345,7 @@
               pdvState.activeOrder = chosen;
               pdvState.customerLabel = chosen.cliente_nome || chosen.cliente || pdvState.customerLabel;
               closeModal();
-              renderPdvScreen();
+              if (pdvState.isPdvActive) renderPdvScreen();
               notify(`OS #${chosen.codigo || chosen.numero || chosen.id} colocada em atendimento.`, "success");
             }
           });
@@ -1399,42 +1410,6 @@
     notify("Ainda não há comprovante ou venda concluída para reimprimir.", "info");
   }
 
-  function navigateBackToPanel() {
-    clearExternalQuickSaleFlags();
-    closeModal();
-    const dashBtn =
-      $pdv('[data-screen="dashboard"]') ||
-      $pdv('[data-screen="inicio"]') ||
-      $pdv('[data-screen="home"]');
-    if (dashBtn) {
-      dashBtn.click();
-      return;
-    }
-    window.location.hash = "#dashboard";
-  }
-
-  function showPdvHomeScreen() {
-    clearExternalQuickSaleFlags();
-    closeModal();
-
-    const screen = ensurePdvContainer();
-    $$pdv('[id^="screen-"]').forEach((el) => {
-      if (el.id === "screen-pdv") {
-        el.style.display = "block";
-        el.classList.remove("hidden", "d-none");
-        el.classList.add("active");
-      } else {
-        el.style.display = "none";
-        el.classList.remove("active");
-      }
-    });
-
-    renderPdvScreen();
-    if (screen && (!screen.innerHTML || screen.innerHTML.trim() === "")) {
-      renderPdvScreen();
-    }
-  }
-
   function injectPdvStyles() {
     if ($pdv("#pdv-operational-styles")) return;
     const style = document.createElement("style");
@@ -1444,7 +1419,6 @@
       @media (max-width: 960px) { .pdv-shell { grid-template-columns:1fr; } }
       .pdv-sidebar { background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:14px; }
       .pdv-brand-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-      .pdv-back-btn { border:1px solid #cbd5e1; background:#fff; color:#334155; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
       .pdv-side-card { border:1px solid #e2e8f0; border-radius:12px; padding:12px; background:#fff; }
       .pdv-side-label { font-size:11px; font-weight:700; letter-spacing:0.05em; color:#64748b; text-transform:uppercase; margin-bottom:6px; }
       .pdv-status-closed { color:#d97706; font-size:12px; font-weight:600; display:flex; align-items:center; gap:6px; }
@@ -1486,11 +1460,13 @@
     document.head.appendChild(style);
   }
 
-  function renderPdvScreen() {
-    const container = ensurePdvContainer();
+  function renderPdvScreen(targetContainer = null) {
+    if (!pdvState.isPdvActive) return;
+
+    const container = targetContainer || ensurePdvContainer();
     if (!container) return;
 
-    clearExternalQuickSaleFlags();
+    container.style.display = "block";
     injectPdvStyles();
     loadPersistedPdv();
 
@@ -1609,7 +1585,6 @@
         <aside class="pdv-sidebar">
           <div class="pdv-brand-row">
             <strong style="font-size:16px;color:#0f172a;">BOAMEC PDV</strong>
-            <button type="button" class="pdv-back-btn" id="pdv-back-panel">← Voltar ao painel</button>
           </div>
 
           <div class="pdv-side-card">
@@ -1822,13 +1797,11 @@
 
           await fetchProductsFromSupabaseIfNeeded(true);
           loadPersistedPdv();
-          renderPdvScreen();
+          renderPdvScreen(container);
         },
         true
       );
     }
-
-    $pdv("#pdv-back-panel", container)?.addEventListener("click", navigateBackToPanel);
 
     $pdv("#pdv-card-open-cash", container)?.addEventListener("click", openOpenCashModal);
     $pdv("#pdv-card-close-cash", container)?.addEventListener("click", openCloseCashModal);
@@ -1851,45 +1824,45 @@
       if (pdvState.cashSession) {
         openCloseCashModal();
       } else {
-        navigateBackToPanel();
+        hidePdvScreen();
       }
     });
 
     $pdv("#pdv-sales-pagesize", container)?.addEventListener("change", (e) => {
       pdvState.salesPageSize = Number(e.target.value) || 10;
       pdvState.salesPage = 1;
-      renderPdvScreen();
+      renderPdvScreen(container);
     });
     $pdv("#pdv-sales-prev", container)?.addEventListener("click", () => {
       if (pdvState.salesPage > 1) {
         pdvState.salesPage -= 1;
-        renderPdvScreen();
+        renderPdvScreen(container);
       }
     });
     $pdv("#pdv-sales-next", container)?.addEventListener("click", () => {
       const maxP = Math.max(1, Math.ceil(pdvState.salesHistory.length / pdvState.salesPageSize));
       if (pdvState.salesPage < maxP) {
         pdvState.salesPage += 1;
-        renderPdvScreen();
+        renderPdvScreen(container);
       }
     });
 
     $pdv("#pdv-orders-pagesize", container)?.addEventListener("change", (e) => {
       pdvState.ordersPageSize = Number(e.target.value) || 10;
       pdvState.ordersPage = 1;
-      renderPdvScreen();
+      renderPdvScreen(container);
     });
     $pdv("#pdv-orders-prev", container)?.addEventListener("click", () => {
       if (pdvState.ordersPage > 1) {
         pdvState.ordersPage -= 1;
-        renderPdvScreen();
+        renderPdvScreen(container);
       }
     });
     $pdv("#pdv-orders-next", container)?.addEventListener("click", () => {
       const maxP = Math.max(1, Math.ceil(pdvState.openOrders.length / pdvState.ordersPageSize));
       if (pdvState.ordersPage < maxP) {
         pdvState.ordersPage += 1;
-        renderPdvScreen();
+        renderPdvScreen(container);
       }
     });
   }
@@ -1897,8 +1870,9 @@
   function startClockLoop() {
     if (pdvState.clockTimer) clearInterval(pdvState.clockTimer);
     pdvState.clockTimer = setInterval(() => {
+      if (!pdvState.isPdvActive) return;
       const screen = $pdv("#screen-pdv");
-      if (!screen || screen.offsetParent === null) return;
+      if (!screen || screen.style.display === "none") return;
       const now = new Date();
       const clockEl = $pdv("#pdv-live-clock", screen);
       const dateEl = $pdv("#pdv-live-date", screen);
@@ -1920,10 +1894,8 @@
   document.addEventListener("keydown", (e) => {
     const modalBackdrop = $pdv("#pdv-modal-backdrop");
     const modalVisible = modalBackdrop && modalBackdrop.style.display === "flex";
-    const screen = $pdv("#screen-pdv");
-    const pdvVisible = screen && screen.offsetParent !== null;
 
-    if (!pdvVisible && !modalVisible) return;
+    if (!pdvState.isPdvActive && !modalVisible) return;
 
     if (e.key === "Escape" && modalVisible) {
       e.preventDefault();
@@ -1983,26 +1955,47 @@
   document.addEventListener(
     "click",
     (e) => {
-      const backBtn = e.target.closest("button, a");
-      if (backBtn && isPdvScreenActive()) {
-        const label = (backBtn.textContent || "").trim().toLowerCase();
-        if (
-          backBtn.id !== "pdv-back-panel" &&
-          (label.includes("voltar ao início") || label.includes("voltar ao inicio"))
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          setTimeout(() => showPdvHomeScreen(), 20);
-          return;
-        }
+      const navItem = e.target.closest("button, a, [role='button'], li");
+      if (!navItem) return;
+
+      const text = (navItem.textContent || "").trim().toLowerCase();
+      const attrScreen = (navItem.getAttribute("data-screen") || "").trim().toLowerCase();
+      const href = (navItem.getAttribute("href") || "").trim().toLowerCase();
+      const id = (navItem.id || "").trim().toLowerCase();
+
+      const isPdvClick =
+        attrScreen === "pdv" ||
+        href === "#pdv" ||
+        href.endsWith("/pdv") ||
+        id.includes("pdv") ||
+        text === "pdv";
+
+      const isSidebarOrTopNav =
+        Boolean(navItem.closest("aside, nav, header, .sidebar, .menu")) ||
+        [
+          "início",
+          "inicio",
+          "agenda",
+          "+ nova os",
+          "nova os",
+          "financeiro",
+          "clientes",
+          "mecânicos",
+          "mecanicos",
+          "produtos",
+          "relatórios",
+          "relatorios",
+          "menu",
+          "sair"
+        ].includes(text);
+
+      if (isPdvClick) {
+        setTimeout(() => showPdvHomeScreen(), 30);
+        return;
       }
 
-      const trigger = e.target.closest('[data-screen="pdv"], #menu-pdv, [href="#pdv"]');
-      if (trigger) {
-        clearExternalQuickSaleFlags();
-        showPdvHomeScreen();
-        setTimeout(() => showPdvHomeScreen(), 60);
+      if (isSidebarOrTopNav) {
+        hidePdvScreen();
       }
     },
     true
@@ -2010,14 +2003,5 @@
 
   window.renderPdvScreen = renderPdvScreen;
   window.showPdvHomeScreen = showPdvHomeScreen;
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      clearExternalQuickSaleFlags();
-      if ($pdv("#screen-pdv")) renderPdvScreen();
-    });
-  } else if ($pdv("#screen-pdv")) {
-    clearExternalQuickSaleFlags();
-    renderPdvScreen();
-  }
+  window.hidePdvScreen = hidePdvScreen;
 })();
