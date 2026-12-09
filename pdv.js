@@ -4,16 +4,16 @@
   const STORAGE_KEY = "boamec_pdv_caixa_v1";
 
   const pdvState = {
-    cashSession: null, // { id, openedAt, initialAmount, notes, movements: [] }
+    cashSession: null,
     lastClosingBalance: 10.0,
     cart: [],
     searchQuery: "",
     quantity: 1,
     discount: 0,
-    discountType: "amount", // "amount" | "percent"
+    discountType: "amount",
     paymentMethod: "PIX",
     customerLabel: "Venda Balcão / Consumidor Final",
-    activeOrder: null, // OS resgatada em atendimento
+    activeOrder: null,
     salesHistory: [],
     openOrders: [],
     salesPage: 1,
@@ -21,7 +21,8 @@
     ordersPage: 1,
     ordersPageSize: 10,
     lastReceiptHtml: "",
-    clockTimer: null
+    clockTimer: null,
+    remoteProducts: []
   };
 
   const $pdv = (selector, root = document) => root.querySelector(selector);
@@ -120,11 +121,59 @@
     return { name, role, initials };
   }
 
+  function collectProductArrays(rootObj, visited = new Set()) {
+    if (!rootObj || typeof rootObj !== "object" || visited.has(rootObj)) return [];
+    visited.add(rootObj);
+
+    const keys = ["products", "produtos", "items", "catalog", "inventory", "estoque"];
+    for (const key of keys) {
+      if (Array.isArray(rootObj[key]) && rootObj[key].length > 0) {
+        return rootObj[key];
+      }
+    }
+
+    for (const val of Object.values(rootObj)) {
+      if (val && typeof val === "object") {
+        const found = collectProductArrays(val, visited);
+        if (found.length > 0) return found;
+      }
+    }
+    return [];
+  }
+
   function getProductsList() {
     const st = getAppState();
-    const candidates = [st.products, st.produtos, window.products, window.produtos];
-    for (const list of candidates) {
-      if (Array.isArray(list)) return list;
+    const fromState = collectProductArrays(st);
+    if (fromState.length > 0) return fromState;
+
+    const fromWindow = collectProductArrays(window);
+    if (fromWindow.length > 0) return fromWindow;
+
+    return Array.isArray(pdvState.remoteProducts) ? pdvState.remoteProducts : [];
+  }
+
+  async function fetchProductsFromSupabaseIfNeeded() {
+    if (getProductsList().length > 0) return getProductsList();
+
+    const sb =
+      window.supabaseClient ||
+      window.sb ||
+      (window.supabase && typeof window.supabase.from === "function" ? window.supabase : null);
+
+    if (!sb || typeof sb.from !== "function") return [];
+
+    try {
+      const { data, error } = await sb.from("produtos").select("*").limit(100);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        pdvState.remoteProducts = data;
+        const st = getAppState();
+        if (st && typeof st === "object" && !Array.isArray(st.products)) {
+          st.products = data;
+        }
+        return data;
+      }
+    } catch (err) {
+      console.warn("Falha ao buscar produtos no Supabase para o PDV:", err);
     }
     return [];
   }
@@ -314,7 +363,7 @@
 
     pdvState.cashSession.movements.push({
       id: `MOV-${Date.now()}`,
-      type, // "supply" | "withdrawal"
+      type,
       amount: cleanAmount,
       paymentMethod,
       notes: String(notes || "").trim(),
@@ -501,7 +550,6 @@
       createdAt: new Date().toISOString()
     };
 
-    // Baixa estoque no estado local de produtos
     for (const item of pdvState.cart) {
       if (item.rawProduct && item.stock !== null) {
         const nextStock = Math.max(0, item.stock - item.qty);
@@ -570,7 +618,7 @@
       backdrop.style.cssText =
         "position:fixed;inset:0;background:rgba(15,23,42,0.45);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;";
       backdrop.innerHTML = `
-        <div id="pdv-modal-card" style="background:#fff;border-radius:16px;max-width:680px;width:100%;max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 45px rgba(15,23,42,0.22);position:relative;">
+        <div id="pdv-modal-card" style="background:#fff;border-radius:16px;max-width:740px;width:100%;max-height:90vh;overflow:auto;padding:24px;box-shadow:0 20px 45px rgba(15,23,42,0.22);position:relative;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
             <h3 id="pdv-modal-title" style="margin:0;font-size:18px;color:#0f172a;"></h3>
             <button type="button" id="pdv-modal-close" aria-label="Fechar" style="border:none;background:#f1f5f9;color:#334155;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:16px;">✕</button>
@@ -803,63 +851,113 @@
     $pdv("#pdv-print-report-btn")?.addEventListener("click", () => printHtmlContent(reportHtml));
   }
 
-  function openQuickSaleModal() {
-    if (!pdvState.cashSession) {
-      openOpenCashModal();
-      return;
-    }
+  function renderQuickSaleDynamicSections() {
+    const backdrop = ensureModalRoot();
+    const resultsBox = $pdv("#pdv-quick-results", backdrop);
+    const cartBox = $pdv("#pdv-quick-cart-items", backdrop);
+    const totalsBox = $pdv("#pdv-quick-totals", backdrop);
 
     const query = (pdvState.searchQuery || "").trim().toLowerCase();
-    const products = getProductsList().filter((p) => {
+    const filteredProducts = getProductsList().filter((p) => {
       if (!query) return true;
       const name = getProductName(p).toLowerCase();
       const code = getProductCode(p).toLowerCase();
       return name.includes(query) || code.includes(query);
     });
 
-    const totals = getCartTotals();
+    if (resultsBox) {
+      resultsBox.innerHTML = filteredProducts.length
+        ? filteredProducts
+            .slice(0, 15)
+            .map((p, idx) => {
+              const stock = getProductStock(p);
+              const stockLabel = stock === null ? "" : ` • Estoque: ${stock}`;
+              return `
+                <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div>
+                    <div style="font-weight:600;font-size:14px;">${getProductName(p)}</div>
+                    <div style="font-size:12px;color:#64748b;">${getProductCode(p) ? `SKU: ${getProductCode(p)}` : "Sem código"}${stockLabel}</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${formatMoney(getProductPrice(p))}</div>
+                    <button type="button" class="pdv-btn pdv-btn-primary" data-pdv-add-prod-id="${encodeURIComponent(String(getProductId(p) ?? idx))}" style="padding:6px 10px;font-size:12px;">Adicionar</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="padding:20px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:10px;">Nenhum produto encontrado para "${pdvState.searchQuery}".</div>`;
 
-    const productCardsHtml = products.length
-      ? products
-          .slice(0, 12)
-          .map((p, idx) => {
-            const stock = getProductStock(p);
-            const stockLabel = stock === null ? "" : ` • Estoque: ${stock}`;
-            return `
-              <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <div>
-                  <div style="font-weight:600;font-size:14px;">${getProductName(p)}</div>
-                  <div style="font-size:12px;color:#64748b;">${getProductCode(p) ? `SKU: ${getProductCode(p)}` : "Sem código"}${stockLabel}</div>
-                </div>
-                <div style="text-align:right;">
-                  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${formatMoney(getProductPrice(p))}</div>
-                  <button type="button" class="pdv-btn pdv-btn-primary" data-pdv-add-idx="${idx}" style="padding:6px 10px;font-size:12px;">Adicionar</button>
-                </div>
-              </div>
-            `;
-          })
-          .join("")
-      : `<div style="padding:20px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:10px;">Nenhum produto encontrado para "${pdvState.searchQuery}".</div>`;
+      $$pdv("[data-pdv-add-prod-id]", resultsBox).forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const targetId = decodeURIComponent(btn.dataset.pdvAddProdId || "");
+          const chosen =
+            filteredProducts.find((item, i) => String(getProductId(item) ?? i) === targetId) ||
+            filteredProducts[0];
+          if (chosen) {
+            const qtyInput = $pdv("#pdv-modal-qty", backdrop);
+            pdvState.quantity = Math.max(1, parseInt(qtyInput?.value, 10) || pdvState.quantity || 1);
+            addProductToCart(chosen, pdvState.quantity);
+            renderQuickSaleDynamicSections();
+          }
+        });
+      });
+    }
 
-    const cartRowsHtml = pdvState.cart.length
-      ? pdvState.cart
-          .map(
-            (item, i) => `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;gap:8px;">
-                <div>
-                  <div style="font-weight:600;font-size:13px;">${item.name}</div>
-                  <div style="font-size:12px;color:#64748b;">${formatMoney(item.price)} un.</div>
+    if (cartBox) {
+      cartBox.innerHTML = pdvState.cart.length
+        ? pdvState.cart
+            .map(
+              (item, i) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;gap:8px;">
+                  <div>
+                    <div style="font-weight:600;font-size:13px;">${item.name}</div>
+                    <div style="font-size:12px;color:#64748b;">${formatMoney(item.price)} un.</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <button type="button" data-pdv-qty-delta="-1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">-</button>
+                    <span style="min-width:22px;text-align:center;font-weight:600;">${item.qty}</span>
+                    <button type="button" data-pdv-qty-delta="1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">+</button>
+                  </div>
                 </div>
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <button type="button" data-pdv-qty-delta="-1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">-</button>
-                  <span style="min-width:22px;text-align:center;font-weight:600;">${item.qty}</span>
-                  <button type="button" data-pdv-qty-delta="1" data-pdv-cart-idx="${i}" style="width:26px;height:26px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">+</button>
-                </div>
-              </div>
-            `
-          )
-          .join("")
-      : `<div style="padding:16px;text-align:center;color:#64748b;font-size:13px;">Carrinho vazio. Clique em um produto para adicionar.</div>`;
+              `
+            )
+            .join("")
+        : `<div style="padding:16px;text-align:center;color:#64748b;font-size:13px;">Carrinho vazio. Clique em um produto para adicionar.</div>`;
+
+      $$pdv("[data-pdv-qty-delta]", cartBox).forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cIdx = Number(btn.dataset.pdvCartIdx);
+          const delta = Number(btn.dataset.pdvQtyDelta);
+          updateCartItemQty(cIdx, delta);
+          renderQuickSaleDynamicSections();
+        });
+      });
+    }
+
+    if (totalsBox) {
+      const totals = getCartTotals();
+      totalsBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+          <span>Subtotal</span><strong>${formatMoney(totals.subtotal)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;">
+          <span>Desconto</span><strong>-${formatMoney(totals.discountValue)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:16px;margin-bottom:10px;">
+          <span>Total a pagar</span><strong>${formatMoney(totals.total)}</strong>
+        </div>
+      `;
+    }
+  }
+
+  async function openQuickSaleModal() {
+    if (!pdvState.cashSession) {
+      openOpenCashModal();
+      return;
+    }
+
+    await fetchProductsFromSupabaseIfNeeded();
 
     openModal(
       "Venda Rápida",
@@ -873,15 +971,15 @@
               </div>
               <div>
                 <label style="display:block;font-size:12px;color:#64748b;margin-bottom:4px;">Buscar por nome ou código/SKU</label>
-                <input id="pdv-modal-search" type="text" value="${pdvState.searchQuery}" placeholder="Digite o nome ou código..." style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px;" />
+                <input id="pdv-modal-search" type="text" value="${pdvState.searchQuery}" placeholder="Digite o nome ou código..." autocomplete="off" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px;" />
               </div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;">${productCardsHtml}</div>
+            <div id="pdv-quick-results" style="display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;"></div>
           </div>
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;">
             <div>
               <div style="font-weight:700;margin-bottom:8px;">Carrinho</div>
-              <div style="max-height:170px;overflow:auto;margin-bottom:10px;">${cartRowsHtml}</div>
+              <div id="pdv-quick-cart-items" style="max-height:170px;overflow:auto;margin-bottom:10px;"></div>
               <div style="margin-bottom:8px;">
                 <label style="display:block;font-size:12px;color:#64748b;margin-bottom:4px;">Cliente (opcional)</label>
                 <input id="pdv-modal-customer" type="text" value="${pdvState.customerLabel}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;background:#fff;" />
@@ -910,15 +1008,7 @@
               </div>
             </div>
             <div>
-              <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
-                <span>Subtotal</span><strong>${formatMoney(totals.subtotal)}</strong>
-              </div>
-              <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;">
-                <span>Desconto</span><strong>-${formatMoney(totals.discountValue)}</strong>
-              </div>
-              <div style="display:flex;justify-content:space-between;font-size:16px;margin-bottom:10px;">
-                <span>Total a pagar</span><strong>${formatMoney(totals.total)}</strong>
-              </div>
+              <div id="pdv-quick-totals"></div>
               <button type="button" id="pdv-modal-finish-btn" class="pdv-btn pdv-btn-primary" style="width:100%;">Finalizar Venda</button>
             </div>
           </div>
@@ -926,45 +1016,32 @@
       `
     );
 
+    renderQuickSaleDynamicSections();
+
     const backdrop = ensureModalRoot();
+    const searchInput = $pdv("#pdv-modal-search", backdrop);
+    searchInput?.focus();
+
     $pdv("#pdv-modal-qty", backdrop)?.addEventListener("input", (e) => {
       pdvState.quantity = Math.max(1, parseInt(e.target.value, 10) || 1);
     });
-    $pdv("#pdv-modal-search", backdrop)?.addEventListener("input", (e) => {
+    searchInput?.addEventListener("input", (e) => {
       pdvState.searchQuery = e.target.value || "";
-      openQuickSaleModal();
+      renderQuickSaleDynamicSections();
     });
     $pdv("#pdv-modal-customer", backdrop)?.addEventListener("input", (e) => {
       pdvState.customerLabel = e.target.value;
     });
     $pdv("#pdv-modal-discount", backdrop)?.addEventListener("input", (e) => {
       pdvState.discount = parseFloat(e.target.value) || 0;
+      renderQuickSaleDynamicSections();
     });
     $pdv("#pdv-modal-discount-type", backdrop)?.addEventListener("change", (e) => {
       pdvState.discountType = e.target.value;
+      renderQuickSaleDynamicSections();
     });
     $pdv("#pdv-modal-payment", backdrop)?.addEventListener("change", (e) => {
       pdvState.paymentMethod = e.target.value;
-    });
-
-    $$pdv("[data-pdv-add-idx]", backdrop).forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.pdvAddIdx);
-        const prod = products[idx];
-        if (prod) {
-          addProductToCart(prod, pdvState.quantity);
-          openQuickSaleModal();
-        }
-      });
-    });
-
-    $$pdv("[data-pdv-qty-delta]", backdrop).forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const cIdx = Number(btn.dataset.pdvCartIdx);
-        const delta = Number(btn.dataset.pdvQtyDelta);
-        updateCartItemQty(cIdx, delta);
-        openQuickSaleModal();
-      });
     });
 
     $pdv("#pdv-modal-finish-btn", backdrop)?.addEventListener("click", async () => {
@@ -1455,11 +1532,25 @@
   }
 
   function bindPdvEvents(container) {
+    const refreshBtn = $pdv("#pdv-refresh-btn", container);
+    if (refreshBtn) {
+      refreshBtn.addEventListener(
+        "click",
+        async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === "function") {
+            e.stopImmediatePropagation();
+          }
+          await fetchProductsFromSupabaseIfNeeded();
+          renderPdvScreen();
+          notify("Dados do PDV atualizados.", "info");
+        },
+        true
+      );
+    }
+
     $pdv("#pdv-back-panel", container)?.addEventListener("click", navigateBackToPanel);
-    $pdv("#pdv-refresh-btn", container)?.addEventListener("click", () => {
-      renderPdvScreen();
-      notify("Dados do PDV atualizados.", "info");
-    });
 
     $pdv("#pdv-card-open-cash", container)?.addEventListener("click", openOpenCashModal);
     $pdv("#pdv-card-close-cash", container)?.addEventListener("click", openCloseCashModal);
