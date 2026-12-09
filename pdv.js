@@ -242,20 +242,35 @@
   }
 
   function getProductCode(prod) {
-    return prod?.codigo || prod?.code || prod?.sku || prod?.cod || "";
+    return (
+      prod?.codigo ||
+      prod?.code ||
+      prod?.sku ||
+      prod?.cod ||
+      prod?.barcode ||
+      prod?.referencia ||
+      ""
+    );
   }
 
   function getProductPrice(prod) {
-    return (
-      Number(
-        prod?.preco_venda ??
-          prod?.precoVenda ??
-          prod?.price ??
-          prod?.preco ??
-          prod?.valor ??
-          0
-      ) || 0
-    );
+    const raw =
+      prod?.preco_venda ??
+      prod?.precoVenda ??
+      prod?.salePrice ??
+      prod?.sellPrice ??
+      prod?.sellingPrice ??
+      prod?.unitPrice ??
+      prod?.price ??
+      prod?.preco ??
+      prod?.valor_venda ??
+      prod?.valorVenda ??
+      prod?.valor ??
+      prod?.costPrice ??
+      prod?.custo ??
+      0;
+
+    return parseMoneyInput(raw);
   }
 
   function getProductStock(prod) {
@@ -517,6 +532,7 @@
     if (existing) {
       const nextQty = stock !== null ? Math.min(stock, existing.qty + qty) : existing.qty + qty;
       existing.qty = nextQty;
+      if (!existing.price && price) existing.price = price;
     } else {
       pdvState.cart.push({
         id,
@@ -934,11 +950,12 @@
             .map((p, idx) => {
               const stock = getProductStock(p);
               const stockLabel = stock === null ? "" : ` • Estoque: ${stock}`;
+              const codeLabel = getProductCode(p) ? `SKU: ${getProductCode(p)}` : "Sem código";
               return `
                 <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div>
                     <div style="font-weight:600;font-size:14px;">${getProductName(p)}</div>
-                    <div style="font-size:12px;color:#64748b;">${getProductCode(p) ? `SKU: ${getProductCode(p)}` : "Sem código"}${stockLabel}</div>
+                    <div style="font-size:12px;color:#64748b;">${codeLabel}${stockLabel}</div>
                   </div>
                   <div style="text-align:right;">
                     <div style="font-weight:700;font-size:14px;margin-bottom:4px;">${formatMoney(getProductPrice(p))}</div>
