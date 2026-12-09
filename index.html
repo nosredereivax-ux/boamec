@@ -343,6 +343,7 @@
                   <option>Aguardando aprovação</option>
                   <option>Em andamento</option>
                   <option>Concluído</option>
+                  <option>Paga</option>
                 </select>
               </label>
             </div>
@@ -388,11 +389,10 @@
 
             <div class="wizard-step" data-step="4">
               <h2>Mecânico</h2>
-              <div class="mechanic-grid">
-                <button class="mechanic-card selected" type="button"><strong>Carlos</strong><span>3 OS hoje</span></button>
-                <button class="mechanic-card" type="button"><strong>Rafael</strong><span>2 OS hoje</span></button>
-                <button class="mechanic-card" type="button"><strong>Diego</strong><span>1 OS hoje</span></button>
-              </div>
+              <!-- A6: os cards sao renderizados por renderMechanicCards()
+                   a partir de state.mechanics (antes eram 3 botoes fixos
+                   Carlos/Rafael/Diego, e o "Carlos" vinha preselecionado). -->
+              <div class="mechanic-grid" id="mechanic-pick"></div>
             </div>
 
             <div class="wizard-step" data-step="5">

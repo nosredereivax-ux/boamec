@@ -102,6 +102,7 @@
     syncSavePayable,
     uploadProductImage,
     syncSaveAppointment,
+    syncDeleteAppointment,
     syncSaveOrder,
     syncSavePdvSale,
     syncReceiveOrder,
@@ -207,45 +208,14 @@
     }
   }
 
-  function isOAuthCallback() {
-    return (
-      window.location.hash.includes("access_token=") ||
-      window.location.search.includes("code=")
-    );
-  }
+  // A3: isOAuthCallback() removido junto com storeUrlSession — seu unico
+  // chamador era storeUrlSession. O retorno OAuth e detectado por
+  // init() e processOAuthCallback().
 
-  function readOAuthTokensFromUrl() {
-    const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const accessToken = params.get("access_token");
-    const refreshToken = params.get("refresh_token");
-    if (!accessToken || !refreshToken) return null;
-    return { access_token: accessToken, refresh_token: refreshToken };
-  }
-
-  async function storeUrlSession() {
-    if (!isOAuthCallback()) return true;
-
-    try {
-      const hash = window.location.hash.replace(/^#/, "");
-      const params = new URLSearchParams(hash);
-      const accessToken = params.get("access_token");
-      const refreshToken = params.get("refresh_token");
-
-      if (accessToken && refreshToken) {
-        const { error } = await client.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-        if (error) {
-          console.warn("[BOAMEC] Aviso no setSession:", error.message);
-        }
-      }
-      cleanAuthUrl();
-    } catch (err) {
-      console.error("[BOAMEC] Erro no storeUrlSession:", err);
-    }
-    return true;
-  }
+  // A3: readOAuthTokensFromUrl/storeUrlSession removidos — nao tinham
+  // chamadores. O Supabase processa o #access_token da URL sozinho e
+  // dispara onAuthStateChange (SIGNED_IN); processOAuthCallback() e o
+  // unico caminho manual restante.
 
   /* ─────────────────────────────────────────────
      7. Perfil e Empresa
@@ -280,7 +250,7 @@
     return { profile, company, subscription };
   }
 
-  function applyProfileToAppState(profile, company, subscription) {
+  async function applyProfileToAppState(profile, company, subscription) {
     if (!profile) return;
 
     const permissions = profile.permissoes?.length
@@ -345,8 +315,10 @@
       );
     } catch (_) {}
 
-    // Carrega dados da empresa do Supabase
-    loadAllData();
+    // Carrega dados da empresa do Supabase. A3: aguardado pelo chamador
+    // antes de mostrar o app — antes a Home abria vazia e os dados
+    // chegavam depois.
+    await loadAllData();
   }
 
   function checkSubscriptionBlock(subscription) {
@@ -397,7 +369,7 @@
         return false;
       }
 
-      applyProfileToAppState(profile, company, subscription);
+      await applyProfileToAppState(profile, company, subscription);
       setLoginLoading(false);
 
       callShowApp();
@@ -531,11 +503,23 @@
 
   async function loadSession() {
     // 1. Permite que o cliente Supabase leia a sessão da URL (#access_token=...) e do localStorage
-    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    let sessionData, sessionError;
+    try {
+      ({ data: sessionData, error: sessionError } = await client.auth.getSession());
+    } catch (err) {
+      sessionError = err;
+    }
 
     if (sessionError) {
       console.error("[BOAMEC] Erro ao obter sessão Supabase:", sessionError);
       cleanAuthUrl();
+      // A2: falha de rede nao e "sem sessao" — distingue o erro em vez de
+      // expulsar para o login como se nao houvesse sessao.
+      const msg = String(sessionError.message || "");
+      if (/fetch|network|ERR_|offline|Failed to fetch/i.test(msg)) {
+        callShowLogin("Sem conexão com o servidor. Verifique sua internet e recarregue a página.");
+        return false;
+      }
       callShowLogin(`Erro no Supabase: ${sessionError.message || "Chave anon inválida"}.`);
       return false;
     }
@@ -564,7 +548,7 @@
 
     if (!checkSubscriptionBlock(subscription)) return false;
 
-    applyProfileToAppState(profile, company, subscription);
+    await applyProfileToAppState(profile, company, subscription);
 
     callShowApp();
     callSetScreen("home");
@@ -664,7 +648,7 @@
         return false;
       }
 
-      applyProfileToAppState(profile, company, subscription);
+      await applyProfileToAppState(profile, company, subscription);
       hideOnboarding();
       callShowApp();
       callSetScreen("home");
@@ -733,7 +717,17 @@
     return window.BOAMEC_BACKEND.company?.id || window.BOAMEC_BACKEND.profile?.empresa_id;
   }
 
-  async function loadAllData() {
+  // A3: single-flight — chamadas simultaneas (loadSession +
+  // onAuthStateChange + processOAuthCallback) compartilham a mesma carga
+  // em vez de disparar 3 cargas concorrentes sobre o mesmo estado.
+  let _loadAllDataPromise = null;
+  function loadAllData() {
+    if (_loadAllDataPromise) return _loadAllDataPromise;
+    _loadAllDataPromise = loadAllDataInternal().finally(() => { _loadAllDataPromise = null; });
+    return _loadAllDataPromise;
+  }
+
+  async function loadAllDataInternal() {
     const empresaId = getEmpresaId();
     if (!empresaId) return;
 
@@ -870,30 +864,34 @@
 
   // Sync escritas
 
+  // A13: devolve true/false em vez de engolir o erro — o chamador avisa
+  // quando o cliente ficou so neste aparelho.
   async function syncSaveClient(clientObj) {
     const empresaId = getEmpresaId();
-    if (!empresaId) return;
+    if (!empresaId) return false;
 
     try {
-      const { data: existing } = await client
+      const { data: existing, error: findErr } = await client
         .from("clientes")
         .select("id")
         .eq("empresa_id", empresaId)
         .eq("nome", clientObj.name)
         .maybeSingle();
+      if (findErr) throw findErr;
 
       let clientId = existing?.id;
 
       if (clientId) {
-        await client
+        const { error: updErr } = await client
           .from("clientes")
           .update({
             telefones: clientObj.phones || [],
             endereco: clientObj.address || ""
           })
           .eq("id", clientId);
+        if (updErr) throw updErr;
       } else {
-        const { data: inserted } = await client
+        const { data: inserted, error: insErr } = await client
           .from("clientes")
           .insert({
             empresa_id: empresaId,
@@ -903,13 +901,14 @@
           })
           .select("id")
           .single();
+        if (insErr) throw insErr;
         clientId = inserted?.id;
       }
 
       // Salva veículos do cliente
       if (clientId && clientObj.vehicles?.length) {
         for (const v of clientObj.vehicles) {
-          await client
+          const { error: vehErr } = await client
             .from("veiculos")
             .upsert({
               empresa_id: empresaId,
@@ -918,26 +917,33 @@
               modelo: v.name,
               cor: v.color || ""
             }, { onConflict: "empresa_id,placa" });
+          if (vehErr) throw vehErr;
         }
       }
+      return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao salvar cliente no Supabase:", err);
+      return false;
     }
   }
 
+  // A13: devolve true/false em vez de engolir o erro.
   async function syncSaveMechanic(mechanicObj) {
     const empresaId = getEmpresaId();
-    if (!empresaId) return;
+    if (!empresaId) return false;
 
     try {
-      await client.from("mecanicos").upsert({
+      const { error } = await client.from("mecanicos").upsert({
         empresa_id: empresaId,
         nome: mechanicObj.name,
         telefone: mechanicObj.phone || "",
         percentual_comissao: mechanicObj.commissionPercent || 20
       }, { onConflict: "empresa_id,nome" });
+      if (error) throw error;
+      return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao salvar mecânico no Supabase:", err);
+      return false;
     }
   }
 
@@ -1023,12 +1029,16 @@
     return data;
   }
 
+  // A8: upsert em vez de insert sempre — editar um agendamento duplicava
+  // a linha no Supabase. Ids locais (a...) nao existem no banco: insere e
+  // devolve a linha para o chamador adotar o id real. Devolve false em
+  // caso de falha (A13).
   async function syncSaveAppointment(apptObj) {
     const empresaId = getEmpresaId();
-    if (!empresaId) return;
+    if (!empresaId) return false;
 
     try {
-      await client.from("agenda").insert({
+      const row = {
         empresa_id: empresaId,
         cliente_nome: apptObj.client,
         telefone: apptObj.phone || "",
@@ -1040,15 +1050,47 @@
         mecanico_nome: apptObj.mechanic || "",
         servico_previsto: apptObj.service || "",
         status: "agendado"
-      });
+      };
+      const isDbId = UUID_PATTERN.test(String(apptObj.id || ""));
+      const { data, error } = await client
+        .from("agenda")
+        .upsert(isDbId ? { ...row, id: apptObj.id } : row, { onConflict: "id" })
+        .select("id")
+        .single();
+      if (error) throw error;
+      if (data?.id) apptObj.id = data.id;
+      return data || true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao salvar agendamento no Supabase:", err);
+      return false;
+    }
+  }
+
+  // A9: remove o agendamento do Supabase quando ele vira OS (a conversao
+  // apaga local e remoto; antes, so apagava local e o agendamento voltava
+  // no proximo loadAllData). Devolve true/false.
+  async function syncDeleteAppointment(apptId) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    // Id local (a...) nunca chegou ao banco — nada a apagar remotamente.
+    if (!UUID_PATTERN.test(String(apptId || ""))) return true;
+    try {
+      const { error } = await client
+        .from("agenda")
+        .delete()
+        .eq("empresa_id", empresaId)
+        .eq("id", apptId);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao excluir agendamento no Supabase:", err);
+      return false;
     }
   }
 
   async function syncSaveOrder(orderObj) {
     const empresaId = getEmpresaId();
-    if (!empresaId) return;
+    if (!empresaId) return false;
 
     try {
       const num = Number(orderObj.id);
@@ -1082,14 +1124,20 @@
 
       if (osErr || !osData?.id) {
         console.error("[BOAMEC] Erro ao gravar OS principal:", osErr);
-        return;
+        return false;
       }
 
       const osDbId = osData.id;
       orderObj.dbId = osDbId;
 
-      // Apaga e reinsere itens de OS
-      await client.from("os_itens").delete().eq("os_id", osDbId);
+      // A14: apaga e reinsere itens de OS verificando cada erro — antes,
+      // um delete ou insert falho era ignorado e a OS era confirmada
+      // incompleta (ou com itens antigos duplicados).
+      const { error: delErr } = await client.from("os_itens").delete().eq("os_id", osDbId);
+      if (delErr) {
+        console.error("[BOAMEC] Erro ao apagar itens antigos da OS:", delErr);
+        return false;
+      }
 
       const itemsToInsert = [
         ...(orderObj.services || []).map(s => ({
@@ -1111,20 +1159,30 @@
       ];
 
       if (itemsToInsert.length > 0) {
-        await client.from("os_itens").insert(itemsToInsert);
+        const { error: itemsErr } = await client.from("os_itens").insert(itemsToInsert);
+        if (itemsErr) {
+          console.error("[BOAMEC] Erro ao gravar itens da OS:", itemsErr);
+          return false;
+        }
       }
 
-      // Gera/Atualiza comissão do mecânico (20% por padrão sobre mão de obra)
+      // A7: percentual de comissao do mecanico (orderObj.commissionPercent),
+      // nao mais 20% fixo. Sem RPC de transacao no banco, o delete+insert
+      // de itens acima e verificado erro a erro (A14) — a comissao continua
+      // sendo um passo separado e nao-fatal: uma falha nela nao desfaz a
+      // OS ja salva, apenas e registrada no console.
+      const commPctRaw = Number(orderObj.commissionPercent);
+      const commPct = Number.isFinite(commPctRaw) ? Math.min(100, Math.max(0, commPctRaw)) : 20;
       // C5: upsert com onConflict (empresa_id, os_id) — sem isso, cada
       // salvamento/edição da OS inseria uma nova linha de comissão. Exige
       // a unique criada na migration 202612090001 (supabase/migrations).
       if (orderObj.mechanic && orderObj.mechanic !== "A definir" && laborValue > 0) {
-        const commValue = laborValue * 0.20;
+        const commValue = laborValue * commPct / 100;
         const { error: commErr } = await client.from("comissoes").upsert({
           empresa_id: empresaId,
           os_id: osDbId,
           mecanico_nome: orderObj.mechanic,
-          percentual: 20,
+          percentual: commPct,
           valor_base: laborValue,
           valor: commValue,
           pago: Boolean(orderObj.paid)
@@ -1140,8 +1198,10 @@
         if (commDelErr) console.error("[BOAMEC] Erro ao remover comissão:", commDelErr);
       }
 
+      return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao salvar OS no Supabase:", err);
+      return false;
     }
   }
 
@@ -1336,17 +1396,21 @@
     }
   }
 
+  // A13: devolve true/false em vez de engolir o erro.
   async function syncPayPayable(payableId) {
     try {
-      await client
+      const { error } = await client
         .from("financeiro_movimentacoes")
         .update({
           status: "pago",
           data_pagamento: new Date().toISOString()
         })
         .eq("id", payableId);
+      if (error) throw error;
+      return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao pagar conta no Supabase:", err);
+      return false;
     }
   }
 
@@ -1374,19 +1438,23 @@
     return data;
   }
 
+  // A13: devolve true/false em vez de engolir o erro.
   async function syncPayCommissions(ids) {
     try {
       for (const commId of ids) {
-        await client
+        const { error } = await client
           .from("comissoes")
           .update({
             pago: true,
             data_pagamento: new Date().toISOString()
           })
           .eq("id", commId);
+        if (error) throw error;
       }
+      return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao pagar comissões no Supabase:", err);
+      return false;
     }
   }
 
@@ -1452,7 +1520,7 @@
         return;
       }
 
-      applyProfileToAppState(profile, company, subscription);
+      await applyProfileToAppState(profile, company, subscription);
       callShowApp();
       callSetScreen("home");
     }
@@ -1462,6 +1530,12 @@
      11. Processamento de retorno OAuth
   ───────────────────────────────────────────── */
   async function processOAuthCallback() {
+    // A3: caminho unico de OAuth — se o onAuthStateChange ja inicializou a
+    // sessao, nao processa de novo. Reivindica a flag no inicio para o
+    // SIGNED_IN nao rodar em paralelo; em caso de falha, libera de novo.
+    if (_sessionInitialized) return;
+    _sessionInitialized = true;
+
     let sessionData = null;
     let attempts = 0;
     const maxAttempts = 10; // até 3 segundos de espera (10 x 300ms)
@@ -1471,6 +1545,7 @@
       if (error) {
         console.error("[BOAMEC] Erro ao obter sessão OAuth:", error.message);
         cleanAuthUrl();
+        _sessionInitialized = false;
         callShowLogin(`Erro de autenticação: ${error.message}`);
         return;
       }
@@ -1486,13 +1561,13 @@
 
     if (!sessionData?.session?.user) {
       console.warn("[BOAMEC] Sessão OAuth não encontrada.");
+      _sessionInitialized = false;
       callShowLogin("Não foi possível autenticar com o Google. Tente novamente.");
       return;
     }
 
     const user = sessionData.session.user;
     window.BOAMEC_BACKEND.user = user;
-    _sessionInitialized = true;
 
     console.info("[BOAMEC] Sessão OAuth obtida para:", user.email);
 
@@ -1509,7 +1584,7 @@
       return;
     }
 
-    applyProfileToAppState(profile, company, subscription);
+    await applyProfileToAppState(profile, company, subscription);
     callShowApp();
     callSetScreen("home");
   }
@@ -1521,17 +1596,29 @@
 
     bindOnboardingEvents();
     console.info("[BOAMEC] Backend Supabase ativo.");
-    window.BOAMEC_BACKEND._ready = true;
 
     // Se NÃO for um retorno OAuth (URL sem #access_token), verifica sessão salva normalmente
     // Para retornos OAuth, o onAuthStateChange cuida de tudo ao processar o token da URL
     const isOAuth = window.location.hash.includes("access_token=") || window.location.search.includes("code=");
-    if (isOAuth) {
-      console.info("[BOAMEC] Retorno OAuth detectado. Processando...");
-      processOAuthCallback();
-    } else {
-      loadSession();
-    }
+
+    // A2: _ready passa a ser uma promise que resolve quando a decisao
+    // inicial de auth termina (loadSession ou processOAuthCallback).
+    // app.js aguarda essa promise em access()/setScreen() antes de
+    // decidir se o usuario esta autenticado — antes, _ready era um
+    // booleano imediato e um refresh podia expulsar um usuario com
+    // sessao valida para o login antes da sessao ser lida.
+    window.BOAMEC_BACKEND._ready = (async () => {
+      try {
+        if (isOAuth) {
+          console.info("[BOAMEC] Retorno OAuth detectado. Processando...");
+          await processOAuthCallback();
+        } else {
+          await loadSession();
+        }
+      } finally {
+        window.BOAMEC_BACKEND._authReady = true;
+      }
+    })();
   }
 
   if (document.readyState === "loading") {

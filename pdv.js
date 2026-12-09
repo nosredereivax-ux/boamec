@@ -29,7 +29,13 @@
     quickSaleMode: false,
     clockTimer: null,
     remoteProducts: [],
-    isPdvActive: false
+    isPdvActive: false,
+    // A10: sequencia propria do PDV (nao compartilha state.sequence das OS).
+    pdvSequence: 0,
+    // A12: fechamentos de caixa persistidos (para listar/reimprimir).
+    closings: [],
+    // A1: id do timeout que agenda showPdvHomeScreen() (cancelavel).
+    pdvShowTimeout: null
   };
 
   const $pdv = (selector, root = document) => root.querySelector(selector);
@@ -152,6 +158,17 @@
   }
 
   function hidePdvScreen() {
+    // A1/A4: cancela o showPdvHomeScreen() agendado (corrida de 30 ms) e
+    // para o relogio do PDV — sem isso o PDV podia reativar por tras da
+    // tela de destino (ou do login) e o intervalo seguia rodando.
+    if (pdvState.pdvShowTimeout) {
+      clearTimeout(pdvState.pdvShowTimeout);
+      pdvState.pdvShowTimeout = null;
+    }
+    if (pdvState.clockTimer) {
+      clearInterval(pdvState.clockTimer);
+      pdvState.clockTimer = null;
+    }
     // C12: lembra se o PDV estava ativo antes de esconde-lo. Quando ele
     // estava ativo, nenhuma outra tela tem "active" e a area principal
     // ficaria em branco: volta para a tela inicial. Quando a saida vem de
@@ -182,13 +199,18 @@
     pdvState.isPdvActive = true;
     const container = ensurePdvContainer();
 
+    // A4: visibilidade controlada pela classe "active" (CSS .screen), nao
+    // por display:none inline nas outras telas — o inline sobrevivia ao
+    // setScreen() e deixava a tela de destino em branco. O PDV mantem
+    // display:block inline porque o container nasce com display:none
+    // inline (ensurePdvContainer) e a classe sozinha nao o sobreporia.
     $$pdv('[id^="screen-"]').forEach((el) => {
       if (el.id === "screen-pdv") {
         el.style.display = "block";
         el.classList.remove("hidden", "d-none");
         el.classList.add("active");
       } else {
-        el.style.display = "none";
+        el.style.display = "";
         el.classList.remove("active");
       }
     });
@@ -351,6 +373,14 @@
     return `${prefix}-${rand}`;
   }
 
+  // A10: sequencia propria do PDV, persistida no estado local do PDV.
+  // Nao usa state.sequence (numeracao das OS) para nao furar a numeracao
+  // das ordens de servico.
+  function nextPdvCode() {
+    pdvState.pdvSequence = (Number(pdvState.pdvSequence) || 0) + 1;
+    return `PDV-${String(pdvState.pdvSequence).padStart(4, "0")}`;
+  }
+
   function loadPersistedPdv() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -361,6 +391,9 @@
           pdvState.lastClosingBalance = parsed.lastClosingBalance;
         }
         if (Array.isArray(parsed.salesHistory)) pdvState.salesHistory = parsed.salesHistory;
+        // A10/A12: restaura a sequencia do PDV e os fechamentos de caixa.
+        if (typeof parsed.pdvSequence === "number") pdvState.pdvSequence = parsed.pdvSequence;
+        if (Array.isArray(parsed.closings)) pdvState.closings = parsed.closings;
       }
     } catch (err) {
       console.warn("Falha ao ler estado local do PDV:", err);
@@ -373,19 +406,27 @@
       );
     }
 
-    if (Array.isArray(st.ordens_servico)) {
-      pdvState.openOrders = st.ordens_servico.filter((os) => {
-        const status = String(os.status || "").toLowerCase();
-        const pending = Number(os.saldo_pendente ?? os.pendente ?? os.total ?? 0);
-        return (
-          pending > 0 &&
-          !["cancelada", "cancelado", "concluida", "concluída", "pago"].includes(status)
-        );
-      });
-    } else if (Array.isArray(st.workOrders)) {
-      pdvState.openOrders = st.workOrders.filter(
-        (os) => Number(os.saldo_pendente ?? os.pendente ?? 0) > 0
-      );
+    // A19: OS em aberto derivadas das OS reais do app (nao pagas, com
+    // valor maior que zero). Antes, openOrders so era preenchido a partir
+    // de state.ordens_servico / state.workOrders, que nunca sao populados
+    // — a lista de resgate estava sempre vazia.
+    if (Array.isArray(st.orders)) {
+      pdvState.openOrders = st.orders
+        .filter((o) => !o.paid && Number(o.value ?? o.total ?? 0) > 0 && o.origem !== "PDV")
+        .map((o) => ({
+          id: o.id,
+          dbId: o.dbId || null,
+          codigo: o.id,
+          numero: o.id,
+          cliente: o.client,
+          cliente_nome: o.client,
+          veiculo: o.vehicle || "",
+          placa: o.plate || "",
+          saldo_pendente: Number(o.value ?? o.total ?? 0),
+          total: Number(o.value ?? o.total ?? 0),
+          status: o.status || "",
+          value: Number(o.value ?? o.total ?? 0)
+        }));
     }
   }
 
@@ -396,7 +437,9 @@
         JSON.stringify({
           cashSession: pdvState.cashSession,
           lastClosingBalance: pdvState.lastClosingBalance,
-          salesHistory: pdvState.salesHistory.slice(0, 100)
+          salesHistory: pdvState.salesHistory.slice(0, 100),
+          pdvSequence: pdvState.pdvSequence,
+          closings: (pdvState.closings || []).slice(0, 50)
         })
       );
     } catch (err) {
@@ -565,6 +608,11 @@
 
     pdvState.lastClosingBalance = counted;
     pdvState.cashSession = null;
+    // A12: o fechamento passa a ser persistido (alem do saldo) para poder
+    // ser listado e reimpresso depois. Nao ha tabela de fechamentos no
+    // Supabase, entao o historico fica no armazenamento local do PDV; o
+    // sync remoto depende de uma tabela caixa_fechamentos (passo do dono).
+    pdvState.closings = [closedSession, ...(pdvState.closings || [])].slice(0, 50);
     savePersistedPdv();
     if (pdvState.isPdvActive) renderPdvScreen();
     openClosingReportModal(closedSession);
@@ -601,7 +649,14 @@
     const price = getProductPrice(prod);
     const stock = getProductStock(prod);
 
+    // A11: nao permite vender mais do que existe em estoque. stock null
+    // significa estoque nao controlado — nesse caso nao ha limite.
     const existing = pdvState.cart.find((item) => String(item.id) === id);
+    const wanted = (existing ? existing.qty : 0) + qty;
+    if (stock !== null && wanted > stock) {
+      notify(`Estoque insuficiente para ${name}: disponivel ${stock}, solicitado ${wanted}.`, "warning");
+      return false;
+    }
     if (existing) {
       existing.qty += qty;
       if (!existing.price && price) existing.price = price;
@@ -628,6 +683,11 @@
     if (nextQty <= 0) {
       pdvState.cart.splice(index, 1);
     } else {
+      // A11: respeita o estoque tambem ao aumentar a quantidade no carrinho.
+      if (item.stock !== null && item.stock !== undefined && nextQty > Number(item.stock)) {
+        notify(`Estoque insuficiente para ${item.name}: disponivel ${item.stock}.`, "warning");
+        return;
+      }
       item.qty = nextQty;
     }
   }
@@ -734,8 +794,44 @@
     await openQuickSaleModal();
   }
 
+  // A19: da baixa na OS resgatada ao finalizar: marca como paga no estado
+  // local, registra o recebimento no Supabase e tira da lista de abertas.
+  // Sem isso a OS ficava pendente para sempre e a venda virava so uma
+  // venda avulsa duplicada.
+  async function settleRescuedOrder(rescued) {
+    const st = getAppState();
+    const osObj = Array.isArray(st.orders)
+      ? st.orders.find((o) => String(o.dbId || o.id) === String(rescued.dbId || rescued.id))
+      : null;
+    const target = osObj || rescued;
+    if (osObj) {
+      osObj.paid = true;
+      osObj.status = "Paga";
+      osObj.statusKey = "paid";
+    }
+    pdvState.openOrders = pdvState.openOrders.filter(
+      (o) => String(o.dbId || o.id) !== String(rescued.dbId || rescued.id)
+    );
+    const backend = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND : null;
+    if (backend && typeof backend.syncReceiveOrder === "function") {
+      try {
+        const ok = await backend.syncReceiveOrder(target);
+        if (ok === false) {
+          notify("OS resgatada marcada como paga neste aparelho, mas o recebimento nao foi sincronizado.", "warning");
+        }
+      } catch (err) {
+        console.error("Falha ao registrar recebimento da OS resgatada:", err);
+        notify("OS resgatada marcada como paga neste aparelho, mas o recebimento nao foi sincronizado.", "warning");
+      }
+    }
+    if (typeof window.saveState === "function") {
+      try { window.saveState(); } catch (_) {}
+    }
+  }
+
   async function finalizeSale() {
-    if (!pdvState.cart.length) {
+    const activeOrder = pdvState.activeOrder;
+    if (!pdvState.cart.length && !activeOrder) {
       notify("Adicione ao menos um produto ao carrinho antes de finalizar.", "warning");
       return;
     }
@@ -748,12 +844,34 @@
       return;
     }
 
+    // A19: so a OS resgatada, sem itens no carrinho — nao ha venda avulsa
+    // a registrar; apenas da baixa na OS.
+    if (!pdvState.cart.length && activeOrder) {
+      const code = activeOrder.codigo || activeOrder.numero || activeOrder.id;
+      await settleRescuedOrder(activeOrder);
+      pdvState.activeOrder = null;
+      pdvState.customerLabel = "Venda Balcão / Consumidor Final";
+      savePersistedPdv();
+      if (pdvState.isPdvActive) renderPdvScreen();
+      notify(`OS #${code} recebida.`, "success");
+      return;
+    }
+
+    // A11: revalida o estoque antes de finalizar (o estoque pode ter
+    // mudado depois que o item entrou no carrinho).
+    for (const item of pdvState.cart) {
+      if (item.stock !== null && item.stock !== undefined && item.qty > Number(item.stock)) {
+        notify(`Estoque insuficiente para ${item.name}: disponivel ${item.stock}, solicitado ${item.qty}.`, "error");
+        return;
+      }
+    }
+
     const totals = getCartTotals();
     pdvState.discount = totals.rawDiscount;
     pdvState.discountDraft = String(totals.rawDiscount);
     pdvState.isEditingDiscount = false;
 
-    const saleCode = nextSequenceCode("PDV");
+    const saleCode = nextPdvCode();
     // C3: contrato alinhado com syncSavePdvSale — numero numerico (extraido
     // do codigo "PDV-0001"), clientName e discount, alem dos campos legados
     // code/customer/discountValue usados pelo recibo e pelo historico local.
@@ -772,6 +890,9 @@
       discountValue: totals.discountValue,
       discount: totals.discountValue,
       total: totals.total,
+      // A10: campo do modelo de OS — sem ele, Financeiro e Relatorios
+      // mostravam R$ 0,00 e a Home mostrava "OS NaN" para vendas do PDV.
+      value: totals.total,
       items: pdvState.cart.map((it) => ({
         id: it.id,
         code: it.code,
@@ -833,6 +954,11 @@
     const st = getAppState();
     if (Array.isArray(st.orders)) {
       st.orders.unshift(saleRecord);
+    }
+
+    // A19: venda com OS resgatada — da baixa na OS apos registrar a venda.
+    if (activeOrder) {
+      await settleRescuedOrder(activeOrder);
     }
 
     pdvState.salesHistory.unshift(saleRecord);
@@ -1091,9 +1217,33 @@
       </div>
     `;
 
+    // A12: lista os fechamentos anteriores (persistidos localmente) com
+    // opcao de reimprimir cada um. O fechamento atual nao entra na lista.
+    const previous = (pdvState.closings || []).filter((c) => c.id !== closedSession.id);
+    const previousHtml = previous.length
+      ? `<div style="margin-top:18px;border-top:1px solid #e2e8f0;padding-top:12px;">
+          <div style="font-weight:700;font-size:12px;color:#64748b;margin-bottom:8px;">FECHAMENTOS ANTERIORES</div>
+          ${previous
+            .map(
+              (c, idx) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:13px;">
+              <div><strong>Caixa #${String(c.id || "").replace(/^CX-/, "")}</strong> • ${formatDateTime(c.closedAt)} • Contado: ${formatMoney(c.countedBalance)} • Diferença: ${formatMoney(c.difference)}</div>
+              <button type="button" class="pdv-btn pdv-btn-secondary" data-pdv-closing-idx="${idx}" style="padding:6px 12px;font-size:12px;">Reimprimir</button>
+            </div>`
+            )
+            .join("")}
+        </div>`
+      : "";
+
     pdvState.lastReceiptHtml = reportHtml;
-    openModal("Resumo do fechamento", reportHtml);
+    openModal("Resumo do fechamento", reportHtml + previousHtml);
     $pdv("#pdv-print-report-btn")?.addEventListener("click", () => printHtmlContent(reportHtml));
+    $$pdv("[data-pdv-closing-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const closing = previous[Number(btn.dataset.pdvClosingIdx)];
+        if (closing) openClosingReportModal(closing);
+      });
+    });
   }
 
   let currentQuickSaleCatalog = [];
@@ -2039,7 +2189,19 @@
         ].includes(text);
 
       if (isPdvClick) {
-        setTimeout(() => showPdvHomeScreen(), 30);
+        // A1: o PDV passa pela mesma verificacao de permissao do setScreen
+        // ("os"). Sem isso, um usuario sem a permissao abria o PDV mesmo
+        // com o acesso negado. O timeout fica guardado para ser cancelado
+        // por hidePdvScreen() (corrida de 30 ms). Quando o clique e num
+        // botao data-screen="pdv", o setScreen() do app.js ja abre o PDV —
+        // aqui so agendamos para os demais caminhos (href/id/texto).
+        if (typeof window.access === "function" && !window.access("os", "PDV")) return;
+        if (attrScreen === "pdv") return;
+        if (pdvState.pdvShowTimeout) clearTimeout(pdvState.pdvShowTimeout);
+        pdvState.pdvShowTimeout = setTimeout(() => {
+          pdvState.pdvShowTimeout = null;
+          showPdvHomeScreen();
+        }, 30);
         return;
       }
 
