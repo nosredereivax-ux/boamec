@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "boamec_pdv_caixa_v1";
+  const APP_STORAGE_KEY = "boamec-production-state-v3";
 
   const pdvState = {
     cashSession: null,
@@ -99,6 +100,11 @@
   }
 
   function getAppState() {
+    try {
+      if (typeof state !== "undefined" && state && typeof state === "object") {
+        return state;
+      }
+    } catch (_) {}
     return window.state || {};
   }
 
@@ -141,10 +147,24 @@
     return [];
   }
 
+  function getProductsFromStorage() {
+    try {
+      const raw = localStorage.getItem(APP_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return collectProductArrays(parsed);
+    } catch (_) {
+      return [];
+    }
+  }
+
   function getProductsList() {
     const st = getAppState();
     const fromState = collectProductArrays(st);
     if (fromState.length > 0) return fromState;
+
+    const fromStorage = getProductsFromStorage();
+    if (fromStorage.length > 0) return fromStorage;
 
     const fromWindow = collectProductArrays(window);
     if (fromWindow.length > 0) return fromWindow;
@@ -153,7 +173,8 @@
   }
 
   async function fetchProductsFromSupabaseIfNeeded() {
-    if (getProductsList().length > 0) return getProductsList();
+    const current = getProductsList();
+    if (current.length > 0) return current;
 
     const sb =
       window.supabaseClient ||
@@ -163,12 +184,13 @@
     if (!sb || typeof sb.from !== "function") return [];
 
     try {
-      const { data, error } = await sb.from("produtos").select("*").limit(100);
+      const { data, error } = await sb.from("produtos").select("*").limit(200);
       if (!error && Array.isArray(data) && data.length > 0) {
         pdvState.remoteProducts = data;
         const st = getAppState();
-        if (st && typeof st === "object" && !Array.isArray(st.products)) {
-          st.products = data;
+        if (st && typeof st === "object") {
+          if (!Array.isArray(st.products) || st.products.length === 0) st.products = data;
+          if (!Array.isArray(st.produtos) || st.produtos.length === 0) st.produtos = data;
         }
         return data;
       }
@@ -458,8 +480,6 @@
         rawProduct: prod
       });
     }
-
-    renderPdvScreen();
   }
 
   function updateCartItemQty(index, delta) {
@@ -474,7 +494,6 @@
     } else {
       item.qty = nextQty;
     }
-    renderPdvScreen();
   }
 
   function buildReceiptHtml(sale) {
@@ -599,13 +618,6 @@
     pdvState.customerLabel = "Venda Balcão / Consumidor Final";
 
     savePersistedPdv();
-    if (typeof window.renderAll === "function") {
-      try {
-        window.renderAll();
-      } catch (err) {
-        console.warn("renderAll falhou após venda:", err);
-      }
-    }
     renderPdvScreen();
     notify(`Venda ${saleCode} finalizada (${formatMoney(saleRecord.total)}).`, "success");
   }
@@ -851,11 +863,12 @@
     $pdv("#pdv-print-report-btn")?.addEventListener("click", () => printHtmlContent(reportHtml));
   }
 
-  function renderQuickSaleDynamicSections() {
+  function renderQuickSaleDynamicSections(keepSearchFocus = false) {
     const backdrop = ensureModalRoot();
     const resultsBox = $pdv("#pdv-quick-results", backdrop);
     const cartBox = $pdv("#pdv-quick-cart-items", backdrop);
     const totalsBox = $pdv("#pdv-quick-totals", backdrop);
+    const searchInput = $pdv("#pdv-modal-search", backdrop);
 
     const query = (pdvState.searchQuery || "").trim().toLowerCase();
     const filteredProducts = getProductsList().filter((p) => {
@@ -868,7 +881,7 @@
     if (resultsBox) {
       resultsBox.innerHTML = filteredProducts.length
         ? filteredProducts
-            .slice(0, 15)
+            .slice(0, 20)
             .map((p, idx) => {
               const stock = getProductStock(p);
               const stockLabel = stock === null ? "" : ` • Estoque: ${stock}`;
@@ -898,7 +911,7 @@
             const qtyInput = $pdv("#pdv-modal-qty", backdrop);
             pdvState.quantity = Math.max(1, parseInt(qtyInput?.value, 10) || pdvState.quantity || 1);
             addProductToCart(chosen, pdvState.quantity);
-            renderQuickSaleDynamicSections();
+            renderQuickSaleDynamicSections(false);
           }
         });
       });
@@ -930,7 +943,7 @@
           const cIdx = Number(btn.dataset.pdvCartIdx);
           const delta = Number(btn.dataset.pdvQtyDelta);
           updateCartItemQty(cIdx, delta);
-          renderQuickSaleDynamicSections();
+          renderQuickSaleDynamicSections(false);
         });
       });
     }
@@ -949,6 +962,14 @@
         </div>
       `;
     }
+
+    if (keepSearchFocus && searchInput && document.activeElement !== searchInput) {
+      searchInput.focus();
+      const len = searchInput.value.length;
+      try {
+        searchInput.setSelectionRange(len, len);
+      } catch (_) {}
+    }
   }
 
   async function openQuickSaleModal() {
@@ -956,8 +977,6 @@
       openOpenCashModal();
       return;
     }
-
-    await fetchProductsFromSupabaseIfNeeded();
 
     openModal(
       "Venda Rápida",
@@ -1016,8 +1035,6 @@
       `
     );
 
-    renderQuickSaleDynamicSections();
-
     const backdrop = ensureModalRoot();
     const searchInput = $pdv("#pdv-modal-search", backdrop);
     searchInput?.focus();
@@ -1027,18 +1044,18 @@
     });
     searchInput?.addEventListener("input", (e) => {
       pdvState.searchQuery = e.target.value || "";
-      renderQuickSaleDynamicSections();
+      renderQuickSaleDynamicSections(true);
     });
     $pdv("#pdv-modal-customer", backdrop)?.addEventListener("input", (e) => {
       pdvState.customerLabel = e.target.value;
     });
     $pdv("#pdv-modal-discount", backdrop)?.addEventListener("input", (e) => {
       pdvState.discount = parseFloat(e.target.value) || 0;
-      renderQuickSaleDynamicSections();
+      renderQuickSaleDynamicSections(false);
     });
     $pdv("#pdv-modal-discount-type", backdrop)?.addEventListener("change", (e) => {
       pdvState.discountType = e.target.value;
-      renderQuickSaleDynamicSections();
+      renderQuickSaleDynamicSections(false);
     });
     $pdv("#pdv-modal-payment", backdrop)?.addEventListener("change", (e) => {
       pdvState.paymentMethod = e.target.value;
@@ -1048,6 +1065,10 @@
       closeModal();
       await finalizeSale();
     });
+
+    renderQuickSaleDynamicSections(false);
+    await fetchProductsFromSupabaseIfNeeded();
+    renderQuickSaleDynamicSections(false);
   }
 
   function openRescueOrderModal() {
@@ -1544,7 +1565,6 @@
           }
           await fetchProductsFromSupabaseIfNeeded();
           renderPdvScreen();
-          notify("Dados do PDV atualizados.", "info");
         },
         true
       );
