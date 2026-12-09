@@ -127,24 +127,39 @@
     return { name, role, initials };
   }
 
-  function collectProductArrays(rootObj, visited = new Set()) {
-    if (!rootObj || typeof rootObj !== "object" || visited.has(rootObj)) return [];
+  function collectProductArrays(rootObj, visited = new Set(), products = []) {
+    if (!rootObj || typeof rootObj !== "object" || visited.has(rootObj)) return products;
     visited.add(rootObj);
 
-    const keys = ["products", "produtos", "items", "catalog", "inventory", "estoque"];
+    const keys = [
+      "products",
+      "produtos",
+      "productList",
+      "productsList",
+      "items",
+      "catalog",
+      "inventory",
+      "estoque"
+    ];
+
     for (const key of keys) {
-      if (Array.isArray(rootObj[key]) && rootObj[key].length > 0) {
-        return rootObj[key];
+      if (Array.isArray(rootObj[key])) {
+        products.push(...rootObj[key]);
+        for (const item of rootObj[key]) {
+          if (item && typeof item === "object") {
+            collectProductArrays(item, visited, products);
+          }
+        }
       }
     }
 
-    for (const val of Object.values(rootObj)) {
-      if (val && typeof val === "object") {
-        const found = collectProductArrays(val, visited);
-        if (found.length > 0) return found;
+    for (const value of Object.values(rootObj)) {
+      if (value && typeof value === "object") {
+        collectProductArrays(value, visited, products);
       }
     }
-    return [];
+
+    return products;
   }
 
   function getProductsFromStorage() {
@@ -159,49 +174,67 @@
   }
 
   function getProductsList() {
-    const st = getAppState();
-    const fromState = collectProductArrays(st);
-    if (fromState.length > 0) return fromState;
+    const sources = [
+      getAppState(),
+      window.state,
+      getProductsFromStorage(),
+      window
+    ];
+    const products = sources.flatMap((source) =>
+      Array.isArray(source) ? source : collectProductArrays(source)
+    );
 
-    const fromStorage = getProductsFromStorage();
-    if (fromStorage.length > 0) return fromStorage;
+    const uniqueProducts = new Map();
+    for (const product of products) {
+      if (!product || typeof product !== "object") continue;
+      const id =
+        product.id ??
+        product.uuid ??
+        product.codigo ??
+        product.code ??
+        product.sku ??
+        product.nome ??
+        product.name;
 
-    const fromWindow = collectProductArrays(window);
-    if (fromWindow.length > 0) return fromWindow;
+      if (id !== undefined && id !== null) {
+        uniqueProducts.set(String(id), product);
+      }
+    }
 
-    return Array.isArray(pdvState.remoteProducts) ? pdvState.remoteProducts : [];
+    return uniqueProducts.size
+      ? Array.from(uniqueProducts.values())
+      : pdvState.remoteProducts;
   }
 
-  async function fetchProductsFromSupabaseIfNeeded() {
+  async function fetchProductsFromSupabaseIfNeeded(force = false) {
     const current = getProductsList();
-    if (current.length > 0) return current;
+    if (!force && current.length > 0) return current;
 
     const sb =
+      window.BOAMEC_BACKEND?.client ||
       window.supabaseClient ||
       window.sb ||
-      (window.supabase && typeof window.supabase.from === "function" ? window.supabase : null);
+      (window.supabase && typeof window.supabase.from === "function"
+        ? window.supabase
+        : null);
 
-    if (!sb || typeof sb.from !== "function") return [];
+    if (!sb || typeof sb.from !== "function") return current;
 
     try {
       const { data, error } = await sb.from("produtos").select("*").limit(200);
       if (!error && Array.isArray(data) && data.length > 0) {
         pdvState.remoteProducts = data;
-        const st = getAppState();
-        if (st && typeof st === "object") {
-          if (!Array.isArray(st.products) || st.products.length === 0) st.products = data;
-          if (!Array.isArray(st.produtos) || st.produtos.length === 0) st.produtos = data;
-        }
         return data;
       }
     } catch (err) {
       console.warn("Falha ao buscar produtos no Supabase para o PDV:", err);
     }
-    return [];
+
+    return current;
   }
 
   function getProductId(prod) {
-    return prod?.id ?? prod?.uuid ?? prod?.codigo ?? prod?.sku ?? prod?.nome;
+    return prod?.id ?? prod?.uuid ?? prod?.codigo ?? prod?.code ?? prod?.sku ?? prod?.nome ?? prod?.name;
   }
 
   function getProductName(prod) {
@@ -209,15 +242,30 @@
   }
 
   function getProductCode(prod) {
-    return prod?.codigo || prod?.sku || prod?.cod || "";
+    return prod?.codigo || prod?.code || prod?.sku || prod?.cod || "";
   }
 
   function getProductPrice(prod) {
-    return Number(prod?.preco_venda ?? prod?.precoVenda ?? prod?.preco ?? prod?.valor ?? 0) || 0;
+    return (
+      Number(
+        prod?.preco_venda ??
+          prod?.precoVenda ??
+          prod?.price ??
+          prod?.preco ??
+          prod?.valor ??
+          0
+      ) || 0
+    );
   }
 
   function getProductStock(prod) {
-    const raw = prod?.estoque_atual ?? prod?.estoque ?? prod?.stock ?? prod?.quantidade;
+    const raw =
+      prod?.estoque_atual ??
+      prod?.estoque ??
+      prod?.stockQty ??
+      prod?.stock ??
+      prod?.quantidade;
+
     return raw === undefined || raw === null ? null : Number(raw);
   }
 
@@ -574,6 +622,7 @@
         const nextStock = Math.max(0, item.stock - item.qty);
         if ("estoque_atual" in item.rawProduct) item.rawProduct.estoque_atual = nextStock;
         else if ("estoque" in item.rawProduct) item.rawProduct.estoque = nextStock;
+        else if ("stockQty" in item.rawProduct) item.rawProduct.stockQty = nextStock;
       }
     }
 
@@ -1067,7 +1116,7 @@
     });
 
     renderQuickSaleDynamicSections(false);
-    await fetchProductsFromSupabaseIfNeeded();
+    await fetchProductsFromSupabaseIfNeeded(false);
     renderQuickSaleDynamicSections(false);
   }
 
@@ -1557,13 +1606,13 @@
     if (refreshBtn) {
       refreshBtn.addEventListener(
         "click",
-        async (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (typeof e.stopImmediatePropagation === "function") {
-            e.stopImmediatePropagation();
-          }
-          await fetchProductsFromSupabaseIfNeeded();
+        async (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
+
+          await fetchProductsFromSupabaseIfNeeded(true);
+          loadPersistedPdv();
           renderPdvScreen();
         },
         true
