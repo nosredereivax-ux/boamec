@@ -26,6 +26,7 @@
     lastReceiptHtml: "",
     lastCompletedSale: null,
     postSaleModalOpen: false,
+    quickSaleMode: false,
     clockTimer: null,
     remoteProducts: []
   };
@@ -112,6 +113,27 @@
       }
     } catch (_) {}
     return window.state || {};
+  }
+
+  function clearExternalQuickSaleFlags() {
+    pdvState.postSaleModalOpen = false;
+    pdvState.quickSaleMode = false;
+
+    const st = getAppState();
+    if (st && typeof st === "object") {
+      if ("pdvQuickSaleOpen" in st) st.pdvQuickSaleOpen = false;
+      if ("quickSaleOpen" in st) st.quickSaleOpen = false;
+      if ("pdvMode" in st && st.pdvMode !== "home") st.pdvMode = "home";
+      if ("pdvSubscreen" in st) st.pdvSubscreen = null;
+      if ("pdvView" in st && st.pdvView !== "home") st.pdvView = "home";
+    }
+  }
+
+  function isPdvScreenActive() {
+    const screen = $pdv("#screen-pdv");
+    if (screen && screen.offsetParent !== null) return true;
+    const text = document.body?.innerText || "";
+    return text.includes("PDV — Venda avulsa") || text.includes("BOAMEC PDV");
   }
 
   function getOperatorInfo() {
@@ -1113,6 +1135,7 @@
       return;
     }
 
+    pdvState.quickSaleMode = true;
     pdvState.discountDraft = String(pdvState.discount ?? 0);
     pdvState.isEditingDiscount = false;
 
@@ -1339,6 +1362,8 @@
   }
 
   function navigateBackToPanel() {
+    clearExternalQuickSaleFlags();
+    closeModal();
     const dashBtn =
       $pdv('[data-screen="dashboard"]') ||
       $pdv('[data-screen="inicio"]') ||
@@ -1348,6 +1373,27 @@
       return;
     }
     window.location.hash = "#dashboard";
+  }
+
+  function showPdvHomeScreen() {
+    clearExternalQuickSaleFlags();
+    closeModal();
+
+    const screen = $pdv("#screen-pdv");
+    if (screen) {
+      $$pdv('[id^="screen-"], [data-screen]').forEach((el) => {
+        if (el.id === "screen-pdv" || el.dataset?.screen === "pdv") {
+          el.style.display = "block";
+          el.classList.remove("hidden", "d-none");
+          el.classList.add("active");
+        } else if (el.id && el.id.startsWith("screen-")) {
+          el.style.display = "none";
+          el.classList.remove("active");
+        }
+      });
+    }
+
+    renderPdvScreen();
   }
 
   function injectPdvStyles() {
@@ -1405,6 +1451,7 @@
     const container = $pdv("#screen-pdv");
     if (!container) return;
 
+    clearExternalQuickSaleFlags();
     injectPdvStyles();
     loadPersistedPdv();
 
@@ -1894,20 +1941,43 @@
     }
   });
 
-  document.addEventListener("click", (e) => {
-    const trigger = e.target.closest('[data-screen="pdv"], #menu-pdv, [href="#pdv"]');
-    if (trigger) {
-      setTimeout(() => renderPdvScreen(), 30);
-    }
-  });
+  document.addEventListener(
+    "click",
+    (e) => {
+      const backBtn = e.target.closest("button, a");
+      if (backBtn && isPdvScreenActive()) {
+        const label = (backBtn.textContent || "").trim().toLowerCase();
+        if (
+          backBtn.id !== "pdv-back-panel" &&
+          (label.includes("voltar ao início") || label.includes("voltar ao inicio"))
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          setTimeout(() => showPdvHomeScreen(), 20);
+          return;
+        }
+      }
+
+      const trigger = e.target.closest('[data-screen="pdv"], #menu-pdv, [href="#pdv"]');
+      if (trigger) {
+        clearExternalQuickSaleFlags();
+        setTimeout(() => showPdvHomeScreen(), 50);
+      }
+    },
+    true
+  );
 
   window.renderPdvScreen = renderPdvScreen;
+  window.showPdvHomeScreen = showPdvHomeScreen;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
+      clearExternalQuickSaleFlags();
       if ($pdv("#screen-pdv")) renderPdvScreen();
     });
   } else if ($pdv("#screen-pdv")) {
+    clearExternalQuickSaleFlags();
     renderPdvScreen();
   }
 })();
