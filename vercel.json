@@ -41,6 +41,10 @@
   ],
   "rewrites": [
     {
+      "source": "/planos",
+      "destination": "/planos.html"
+    },
+    {
       "source": "/((?!.*\\.).*)",
       "destination": "/index.html"
     }

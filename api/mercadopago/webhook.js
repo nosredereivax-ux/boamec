@@ -44,39 +44,83 @@ export default async function handler(req, res) {
 
     const approvedAt = payment.date_approved ? new Date(payment.date_approved) : new Date();
     const dataInicio = Number.isNaN(approvedAt.getTime()) ? new Date() : approvedAt;
+    const dataFim = new Date(dataInicio.getTime() + PLAN_DAYS[plano] * 24 * 60 * 60 * 1000);
+    const paymentIdStr = String(paymentId);
+
+    // C8: grava o payment_id (coluna gateway_payment_id, migration
+    // 202612090002) para idempotencia. Enquanto a migration nao for aplicada
+    // no projeto, o select/patch sem a coluna continua funcionando.
+    const headers = {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    };
+    async function supabaseWrite(url, method, payload) {
+      let res = await fetch(url, { method, headers, body: JSON.stringify(payload) });
+      if (!res.ok && res.status === 400) {
+        const errText = await res.clone().text().catch(() => "");
+        if (errText.includes("gateway_payment_id")) {
+          const { gateway_payment_id, ...fallback } = payload;
+          res = await fetch(url, { method, headers, body: JSON.stringify(fallback) });
+        }
+      }
+      return res;
+    }
+
     const existingUrl = new URL(`${supabaseUrl}/rest/v1/assinaturas`);
     existingUrl.searchParams.set("empresa_id", `eq.${empresaId}`);
-    existingUrl.searchParams.set("select", "data_inicio,status,plano");
-    const existingResponse = await fetch(existingUrl, {
+    existingUrl.searchParams.set("select", "id,data_inicio,status,plano,gateway_payment_id");
+    existingUrl.searchParams.set("order", "data_inicio.desc");
+    let existingResponse = await fetch(existingUrl, {
       headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
     });
+    if (!existingResponse.ok) {
+      // Fallback: migration da coluna gateway_payment_id ainda nao aplicada.
+      existingUrl.searchParams.set("select", "id,data_inicio,status,plano");
+      existingResponse = await fetch(existingUrl, {
+        headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+      });
+    }
     if (!existingResponse.ok) return response(res, 502, { error: "Não foi possível verificar a assinatura atual." });
     const existingRows = await existingResponse.json();
-    const alreadyApplied = existingRows.some((row) =>
-      row.status === "ativo" && row.plano === plano && Date.parse(row.data_inicio) === dataInicio.getTime()
+    const alreadyApplied = (existingRows || []).some((row) =>
+      String(row.gateway_payment_id || "") === paymentIdStr ||
+      (row.status === "ativo" && row.plano === plano && Date.parse(row.data_inicio) === dataInicio.getTime())
     );
     if (alreadyApplied) return response(res);
 
-    const dataFim = new Date(dataInicio.getTime() + PLAN_DAYS[plano] * 24 * 60 * 60 * 1000);
+    const payload = {
+      status: "ativo",
+      plano,
+      valor: PLAN_PRICES[plano],
+      gateway: "mercadopago",
+      data_inicio: dataInicio.toISOString(),
+      data_fim: dataFim.toISOString(),
+      gateway_payment_id: paymentIdStr,
+    };
+
+    // Sem nenhuma assinatura: cria uma (antes, o PATCH nao achava linha e
+    // devolvia 404 para sempre, mesmo com o pagamento aprovado).
+    const mostRecent = (existingRows || [])[0];
+    if (!mostRecent) {
+      const insertUrl = new URL(`${supabaseUrl}/rest/v1/assinaturas`);
+      const insertResponse = await supabaseWrite(insertUrl, "POST", {
+        empresa_id: empresaId,
+        ...payload,
+      });
+      if (!insertResponse.ok) return response(res, 502, { error: "Não foi possível criar a assinatura." });
+      const insertedRows = await insertResponse.json();
+      if (!Array.isArray(insertedRows) || insertedRows.length === 0) {
+        return response(res, 404, { error: "Nenhuma assinatura foi criada para a empresa." });
+      }
+      return response(res);
+    }
+
+    // Com assinatura existente: atualiza somente a mais recente.
     const updateUrl = new URL(`${supabaseUrl}/rest/v1/assinaturas`);
-    updateUrl.searchParams.set("empresa_id", `eq.${empresaId}`);
-    const updateResponse = await fetch(updateUrl, {
-      method: "PATCH",
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
-        Prefer: "return=representation",
-      },
-      body: JSON.stringify({
-        status: "ativo",
-        plano,
-        valor: PLAN_PRICES[plano],
-        gateway: "mercadopago",
-        data_inicio: dataInicio.toISOString(),
-        data_fim: dataFim.toISOString(),
-      }),
-    });
+    updateUrl.searchParams.set("id", `eq.${mostRecent.id}`);
+    const updateResponse = await supabaseWrite(updateUrl, "PATCH", payload);
     if (!updateResponse.ok) return response(res, 502, { error: "Não foi possível atualizar a assinatura." });
     const updatedRows = await updateResponse.json();
     if (!Array.isArray(updatedRows) || updatedRows.length === 0) {

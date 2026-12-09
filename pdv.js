@@ -152,6 +152,12 @@
   }
 
   function hidePdvScreen() {
+    // C12: lembra se o PDV estava ativo antes de esconde-lo. Quando ele
+    // estava ativo, nenhuma outra tela tem "active" e a area principal
+    // ficaria em branco: volta para a tela inicial. Quando a saida vem de
+    // um clique na sidebar, o setScreen() da tela clicada roda em seguida
+    // (fase de bolha) e prevalece sobre este retorno para home.
+    const wasActive = pdvState.isPdvActive;
     pdvState.isPdvActive = false;
     closeModal();
     const container = $pdv("#screen-pdv");
@@ -167,6 +173,9 @@
     $$pdv('[id^="screen-"]').forEach((el) => {
       if (el.id !== "screen-pdv") el.style.display = "";
     });
+    if (wasActive && typeof window.setScreen === "function") {
+      window.setScreen("home");
+    }
   }
 
   function showPdvHomeScreen() {
@@ -488,7 +497,7 @@
     );
   }
 
-  function addCashMovement(type, amount, notes = "", paymentMethod = "DINHEIRO") {
+  async function addCashMovement(type, amount, notes = "", paymentMethod = "DINHEIRO") {
     if (!pdvState.cashSession) {
       notify("Abra o caixa antes de registrar movimentações.", "warning");
       return;
@@ -499,18 +508,23 @@
       return;
     }
 
-    pdvState.cashSession.movements.push({
+    const movement = {
       id: `MOV-${Date.now()}`,
       type,
       amount: cleanAmount,
       paymentMethod,
       notes: String(notes || "").trim(),
       createdAt: new Date().toISOString()
-    });
+    };
+    pdvState.cashSession.movements.push(movement);
 
-    if (typeof window.syncSaveFinanceMovement === "function") {
+    // C2: o sync vive em window.BOAMEC_BACKEND.syncSaveFinanceMovement.
+    // Com backend ativo, a falha no sync desfaz a movimentacao local e nao
+    // mostra sucesso, para o usuario poder tentar de novo.
+    const backend = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND : null;
+    if (backend && typeof backend.syncSaveFinanceMovement === "function") {
       try {
-        window.syncSaveFinanceMovement({
+        await backend.syncSaveFinanceMovement({
           caixa_codigo: pdvState.cashSession.id,
           tipo: type === "supply" ? "entrada" : "saida",
           subtipo: type === "supply" ? "suprimento" : "sangria",
@@ -518,7 +532,10 @@
           observacao: notes
         });
       } catch (err) {
-        console.warn("Falha ao sincronizar movimentação de caixa:", err);
+        pdvState.cashSession.movements.pop();
+        console.error("Falha ao sincronizar movimentação de caixa:", err);
+        notify("Nao foi possivel registrar a movimentacao no servidor. Tente novamente.", "error");
+        return;
       }
     }
 
@@ -723,22 +740,37 @@
       return;
     }
 
+    // C10: nao permite vender sem caixa aberto. O carrinho e preservado
+    // para a venda ser concluida depois que o caixa for aberto.
+    if (!pdvState.cashSession) {
+      notify("Abra o caixa antes de finalizar a venda.", "warning");
+      openOpenCashModal();
+      return;
+    }
+
     const totals = getCartTotals();
     pdvState.discount = totals.rawDiscount;
     pdvState.discountDraft = String(totals.rawDiscount);
     pdvState.isEditingDiscount = false;
 
     const saleCode = nextSequenceCode("PDV");
+    // C3: contrato alinhado com syncSavePdvSale — numero numerico (extraido
+    // do codigo "PDV-0001"), clientName e discount, alem dos campos legados
+    // code/customer/discountValue usados pelo recibo e pelo historico local.
+    const saleNumber = Number(String(saleCode).split("-").pop());
     const saleRecord = {
       id: saleCode,
       code: saleCode,
+      numero: saleNumber,
       origem: "PDV",
       cashCode: pdvState.cashSession?.id || null,
       orderId: pdvState.activeOrder?.id || null,
       customer: pdvState.customerLabel || "Venda Balcão / Consumidor Final",
+      clientName: pdvState.customerLabel || "Venda Balcão / Consumidor Final",
       paymentMethod: pdvState.paymentMethod || "PIX",
       subtotal: totals.subtotal,
       discountValue: totals.discountValue,
+      discount: totals.discountValue,
       total: totals.total,
       items: pdvState.cart.map((it) => ({
         id: it.id,
@@ -751,6 +783,24 @@
       createdAt: new Date().toISOString()
     };
 
+    // C2: as funcoes de sync vivem em window.BOAMEC_BACKEND, nao em window
+    // (window.syncSavePdvSale / window.syncSaveProducts nunca existiram).
+    // Com backend ativo, a falha no sync aborta a finalizacao sem toast de
+    // sucesso e sem limpar o carrinho, para a venda poder ser tentada de
+    // novo. A baixa local de estoque so acontece depois do sync remoto, para
+    // uma nova tentativa nao baixar o estoque duas vezes.
+    const backend = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND : null;
+
+    if (backend && typeof backend.syncSavePdvSale === "function") {
+      try {
+        await backend.syncSavePdvSale(saleRecord);
+      } catch (err) {
+        console.error("Falha ao persistir venda no Supabase:", err);
+        notify("Nao foi possivel registrar a venda no servidor. A venda nao foi finalizada; confira a conexao e tente novamente.", "error");
+        return;
+      }
+    }
+
     for (const item of pdvState.cart) {
       if (item.rawProduct && item.stock !== null) {
         const nextStock = Math.max(0, item.stock - item.qty);
@@ -760,20 +810,12 @@
       }
     }
 
-    if (typeof window.syncSaveProducts === "function") {
+    if (backend && typeof backend.syncSaveProducts === "function") {
       try {
-        await window.syncSaveProducts(getProductsList());
+        await backend.syncSaveProducts(getProductsList());
       } catch (err) {
         console.warn("Falha ao sincronizar estoque em produtos:", err);
-      }
-    }
-
-    if (typeof window.syncSavePdvSale === "function") {
-      try {
-        await window.syncSavePdvSale(saleRecord);
-      } catch (err) {
-        console.warn("Falha ao persistir venda via syncSavePdvSale:", err);
-        notify("Venda salva localmente; verifique o log do Supabase.", "warning");
+        notify("Estoque nao sincronizado com o servidor; confira os produtos.", "warning");
       }
     }
 

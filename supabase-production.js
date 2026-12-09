@@ -18,6 +18,14 @@
 
   if (!enabled) {
     window.BOAMEC_BACKEND = { enabled: false };
+    // C1: fail closed em producao — sem Supabase nao ha login local.
+    // A mensagem aparece na tela de login; loginUser() em app.js tambem
+    // recusa a tentativa. Em ambiente de desenvolvimento (BOAMEC_ENV
+    // diferente de "production") o modo local continua disponivel.
+    if (cfg.env === "production") {
+      const errEl = document.getElementById("login-error");
+      if (errEl) errEl.textContent = "Login indisponivel: autenticacao nao configurada neste ambiente. Contate o suporte.";
+    }
     const form = document.getElementById("login-form");
     const toggle = document.getElementById("login-mode-toggle");
     toggle?.addEventListener("click", () => {
@@ -90,6 +98,8 @@
     syncSaveClient,
     syncSaveMechanic,
     syncSaveProducts,
+    syncSaveFinanceMovement,
+    syncSavePayable,
     uploadProductImage,
     syncSaveAppointment,
     syncSaveOrder,
@@ -281,6 +291,17 @@
     window.BOAMEC_BACKEND.company = company;
     window.BOAMEC_BACKEND.subscription = subscription;
 
+    // C9: troca de conta nao pode vazar dados. Zera todas as listas antes de
+    // carregar os dados da nova empresa: loadAllData so substituia listas
+    // com dados, e uma empresa vazia herdava os dados da conta anterior.
+    state.clients = [];
+    state.mechanics = [];
+    state.products = [];
+    state.appointments = [];
+    state.orders = [];
+    state.payables = [];
+    state.commissions = [];
+
     state.currentUserId = profile.id;
     state.users = [
       {
@@ -470,6 +491,27 @@
     }
   }
 
+  // C9: ao sair, apaga todo o estado local da empresa anterior para a
+  // proxima conta nao herdar clientes, OS, agenda e financeiro.
+  function clearLocalAppState() {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem("oficina-premium-session");
+      // STORE_KEY de app.js ("boamec-production-state-v3").
+      localStorage.removeItem("boamec-production-state-v3");
+    }
+    if (typeof state !== "undefined" && state) {
+      state.clients = [];
+      state.mechanics = [];
+      state.products = [];
+      state.appointments = [];
+      state.orders = [];
+      state.payables = [];
+      state.commissions = [];
+      state.currentUserId = "";
+      state.users = [];
+    }
+  }
+
   async function signOut() {
     try {
       await client.auth.signOut();
@@ -482,9 +524,7 @@
     window.BOAMEC_BACKEND.company = null;
     window.BOAMEC_BACKEND.subscription = null;
 
-    if (typeof localStorage !== "undefined") {
-      localStorage.removeItem("oficina-premium-session");
-    }
+    clearLocalAppState();
 
     callShowLogin("Sessão encerrada com segurança.");
   }
@@ -713,7 +753,7 @@
             color: v.cor || ""
           }))
         }));
-      }
+      } else { state.clients = []; }
 
       // 2. Mecânicos
       const { data: mecsData } = await client.from("mecanicos").select("*");
@@ -724,13 +764,13 @@
           phone: m.telefone || "",
           commissionPercent: Number(m.percentual_comissao || 0)
         }));
-      }
+      } else { state.mechanics = []; }
 
       // 3. Produtos
       const { data: prodsData } = await client.from("produtos").select("*");
       if (prodsData && prodsData.length > 0) {
         state.products = prodsData.map(mapearProdutoDoBanco);
-      }
+      } else { state.products = []; }
 
       // 4. Agenda
       const { data: apptsData } = await client.from("agenda").select("*");
@@ -747,7 +787,7 @@
           mechanic: a.mecanico_nome || "",
           service: a.servico_previsto || ""
         }));
-      }
+      } else { state.appointments = []; }
 
       // 5. Ordens de Serviço & Itens
       const { data: osData } = await client.from("ordens_servico").select("*, os_itens(*)").order("numero", { ascending: false });
@@ -781,6 +821,8 @@
             status: sit,
             statusKey: key,
             value: Number(o.valor_total || 0),
+            // C7: desconto registrado no recebimento ou no salvamento da OS.
+            discount: Number(o.valor_desconto || 0),
             openedAt: o.data_abertura,
             km: o.km ? String(o.km) : "",
             complaint: o.relato_cliente || "",
@@ -791,7 +833,7 @@
           };
         });
         if (maxSeq > state.sequence) state.sequence = maxSeq;
-      }
+      } else { state.orders = []; }
 
       // 6. Contas a Pagar
       const { data: finData } = await client.from("financeiro_movimentacoes").select("*").eq("tipo", "pagar");
@@ -804,7 +846,7 @@
           value: Number(p.valor || 0),
           paid: p.status === "pago"
         }));
-      }
+      } else { state.payables = []; }
 
       // 7. Comissões
       const { data: comsData } = await client.from("comissoes").select("*, ordens_servico(numero)");
@@ -817,7 +859,7 @@
           value: Number(c.valor || 0),
           paid: Boolean(c.pago)
         }));
-      }
+      } else { state.commissions = []; }
 
       callRenderAll();
       console.info("[BOAMEC] Dados sincronizados com Supabase com sucesso.");
@@ -953,6 +995,34 @@
     return data.map(mapearProdutoDoBanco);
   }
 
+  // C2: registra suprimento/sangria do caixa no financeiro. Suprimento e
+  // entrada (tipo "receber"), sangria e saida (tipo "pagar").
+  async function syncSaveFinanceMovement(mov) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) throw new Error("Empresa não identificada para registrar a movimentação.");
+    const valor = Math.max(0, Number(mov?.valor || 0));
+    if (!valor) throw new Error("Valor da movimentação inválido.");
+    const isSupply = mov?.subtipo === "suprimento" || mov?.tipo === "entrada";
+    const { data, error } = await client
+      .from("financeiro_movimentacoes")
+      .insert({
+        empresa_id: empresaId,
+        tipo: isSupply ? "receber" : "pagar",
+        descricao: `${isSupply ? "Suprimento" : "Sangria"} — caixa ${mov?.caixa_codigo || ""}${mov?.observacao ? ` — ${mov.observacao}` : ""}`,
+        categoria: "Caixa PDV",
+        valor,
+        desconto: 0,
+        valor_pago: valor,
+        forma_pagamento: "Dinheiro",
+        status: "pago",
+        data_pagamento: new Date().toISOString()
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    return data;
+  }
+
   async function syncSaveAppointment(apptObj) {
     const empresaId = getEmpresaId();
     if (!empresaId) return;
@@ -1001,6 +1071,8 @@
           status: orderObj.status || "Aberta",
           valor_mao_obra: laborValue,
           valor_pecas: partsValue,
+          // C7: desconto registrado na OS (a coluna existe no banco).
+          valor_desconto: Number(orderObj.discount || 0),
           valor_total: orderObj.value || (laborValue + partsValue),
           pago: Boolean(orderObj.paid),
           forma_pagamento: orderObj.paymentMethod || null
@@ -1043,9 +1115,12 @@
       }
 
       // Gera/Atualiza comissão do mecânico (20% por padrão sobre mão de obra)
+      // C5: upsert com onConflict (empresa_id, os_id) — sem isso, cada
+      // salvamento/edição da OS inseria uma nova linha de comissão. Exige
+      // a unique criada na migration 202612090001 (supabase/migrations).
       if (orderObj.mechanic && orderObj.mechanic !== "A definir" && laborValue > 0) {
         const commValue = laborValue * 0.20;
-        await client.from("comissoes").upsert({
+        const { error: commErr } = await client.from("comissoes").upsert({
           empresa_id: empresaId,
           os_id: osDbId,
           mecanico_nome: orderObj.mechanic,
@@ -1053,7 +1128,16 @@
           valor_base: laborValue,
           valor: commValue,
           pago: Boolean(orderObj.paid)
-        });
+        }, { onConflict: "empresa_id,os_id" });
+        if (commErr) console.error("[BOAMEC] Erro ao gravar comissão:", commErr);
+      } else {
+        // Sem mão de obra ou sem mecânico não há comissão: remove a linha
+        // antiga (ex.: mão de obra zerada ou mecânico trocado na edição).
+        const { error: commDelErr } = await client.from("comissoes")
+          .delete()
+          .eq("empresa_id", empresaId)
+          .eq("os_id", osDbId);
+        if (commDelErr) console.error("[BOAMEC] Erro ao remover comissão:", commDelErr);
       }
 
     } catch (err) {
@@ -1068,14 +1152,23 @@
     if (!empresaId) throw new Error("Empresa não identificada para registrar a venda.");
 
     const itens = venda.items || [];
-    const numero = Number(venda.numero);
+    // C3: aceita o contrato novo (numero, clientName, discount) e o legado
+    // (code "PDV-0001", customer, discountValue). Numero invalido aborta
+    // antes de qualquer insert — antes, Number(undefined) virava NaN.
+    const numeroDireto = Number(venda.numero);
+    const numero = Number.isFinite(numeroDireto) && numeroDireto > 0
+      ? numeroDireto
+      : Number(String(venda.code || "").split("-").pop());
+    if (!Number.isFinite(numero) || numero <= 0) {
+      throw new Error("Número da venda inválido para registrar no Supabase.");
+    }
     const numeroFormatado = String(numero).padStart(4, "0");
     const agora = new Date().toISOString();
-    const cliente = venda.clientName || "Venda Balcão / Consumidor Final";
+    const cliente = venda.clientName || venda.customer || "Venda Balcão / Consumidor Final";
     const formaPagamento = venda.paymentMethod || "Pix";
     const subtotal = Number(venda.subtotal || 0);
-    const desconto = Number(venda.discount || 0);
-    const total = Number(venda.total || 0);
+    const desconto = Number(venda.discount ?? venda.discountValue ?? 0);
+    const total = Number(venda.total ?? Math.max(0, subtotal - desconto));
     const valorPecas = itens.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
 
     const { data: osCriada, error: osErr } = await client
@@ -1166,38 +1259,80 @@
 
   async function syncReceiveOrder(orderObj) {
     const empresaId = getEmpresaId();
-    if (!empresaId) return;
+    if (!empresaId) return false;
 
     try {
       const num = Number(orderObj.id);
 
-      // Atualiza OS para Paga
-      await client
+      // C6: recebimento idempotente. Busca a OS para obter o id real e
+      // verifica se ja existe um recebimento pago para ela: se existir,
+      // nao insere outro movimento financeiro.
+      const { data: osRow, error: osFetchErr } = await client
+        .from("ordens_servico")
+        .select("id, pago")
+        .eq("empresa_id", empresaId)
+        .eq("numero", num)
+        .maybeSingle();
+      if (osFetchErr) throw osFetchErr;
+      if (!osRow) {
+        console.error("[BOAMEC] OS não encontrada para recebimento:", orderObj.id);
+        return false;
+      }
+
+      const { data: existing } = await client
+        .from("financeiro_movimentacoes")
+        .select("id")
+        .eq("empresa_id", empresaId)
+        .eq("os_id", osRow.id)
+        .eq("tipo", "receber")
+        .eq("status", "pago")
+        .limit(1);
+      if (existing && existing.length > 0) {
+        console.info("[BOAMEC] Recebimento já registrado para a OS, ignorando duplicata:", orderObj.id);
+        return true;
+      }
+
+      // C7: valor final = total bruto - desconto. O desconto vai para a
+      // coluna valor_desconto da OS e do movimento; valor_pago e o final.
+      const gross = Number(orderObj.value || 0);
+      const discount = Math.min(gross, Math.max(0, Number(orderObj.discount || 0)));
+      const finalValue = Math.max(0, gross - discount);
+
+      // Atualiza OS para Paga (só se ainda não estiver paga)
+      const { error: osErr } = await client
         .from("ordens_servico")
         .update({
           pago: true,
           status: "Paga",
+          valor_desconto: discount,
           forma_pagamento: orderObj.paymentMethod || "Pix",
           data_pagamento: new Date().toISOString()
         })
         .eq("empresa_id", empresaId)
-        .eq("numero", num);
+        .eq("numero", num)
+        .eq("pago", false);
+      if (osErr) throw osErr;
 
-      // Registra movimentação financeira de recebimento
-      await client.from("financeiro_movimentacoes").insert({
+      // Registra movimentação financeira de recebimento (com os_id)
+      const { error: finErr } = await client.from("financeiro_movimentacoes").insert({
         empresa_id: empresaId,
+        os_id: osRow.id,
         tipo: "receber",
         descricao: `Recebimento OS #${orderObj.id} - ${orderObj.client}`,
         categoria: "Ordem de Serviço",
-        valor: Number(orderObj.value || 0),
-        valor_pago: Number(orderObj.value || 0),
+        valor: gross,
+        desconto: discount,
+        valor_pago: finalValue,
         forma_pagamento: orderObj.paymentMethod || "Pix",
         status: "pago",
         data_pagamento: new Date().toISOString()
       });
+      if (finErr) throw finErr;
+      return true;
 
     } catch (err) {
       console.error("[BOAMEC] Erro ao registrar recebimento no Supabase:", err);
+      return false;
     }
   }
 
@@ -1213,6 +1348,30 @@
     } catch (err) {
       console.error("[BOAMEC] Erro ao pagar conta no Supabase:", err);
     }
+  }
+
+  // C11: cria uma conta a pagar no financeiro e devolve a linha criada
+  // (o id do banco substitui o id local temporario).
+  async function syncSavePayable(payableObj) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) throw new Error("Empresa não identificada para criar a conta.");
+    const { data, error } = await client
+      .from("financeiro_movimentacoes")
+      .insert({
+        empresa_id: empresaId,
+        tipo: "pagar",
+        descricao: payableObj.description,
+        categoria: payableObj.category || "Geral",
+        valor: Number(payableObj.value || 0),
+        desconto: 0,
+        valor_pago: 0,
+        vencimento: payableObj.dueDate || null,
+        status: "pendente"
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+    return data;
   }
 
   async function syncPayCommissions(ids) {
@@ -1264,6 +1423,10 @@
       window.BOAMEC_BACKEND.profile = null;
       window.BOAMEC_BACKEND.company = null;
       window.BOAMEC_BACKEND.subscription = null;
+      // C9: sessao encerrada em outra aba nao pode deixar os dados da
+      // empresa visiveis: limpa o estado local e volta para o login.
+      clearLocalAppState();
+      callShowLogin();
       return;
     }
 
