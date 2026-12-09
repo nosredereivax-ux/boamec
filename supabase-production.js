@@ -312,6 +312,18 @@
 
     if (typeof saveState === "function") saveState();
 
+    // Mantém o login após atualizar a página: grava a mesma chave de sessão
+    // que app.js lê em init()/readSession() ("oficina-premium-session").
+    // Antes, só o login local gravava essa chave; o login via Supabase não
+    // gravava, então todo refresh caía na tela de login mesmo com
+    // "Manter conectado" marcado. O logout já remove essa chave em signOut().
+    try {
+      localStorage.setItem(
+        "oficina-premium-session",
+        JSON.stringify({ userId: profile.id, loggedAt: new Date().toISOString() })
+      );
+    } catch (_) {}
+
     // Carrega dados da empresa do Supabase
     loadAllData();
   }
