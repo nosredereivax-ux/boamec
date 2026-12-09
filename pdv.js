@@ -190,11 +190,11 @@
       const id =
         product.id ??
         product.uuid ??
-        product.codigo ??
         product.code ??
+        product.codigo ??
         product.sku ??
-        product.nome ??
-        product.name;
+        product.name ??
+        product.nome;
 
       if (id !== undefined && id !== null) {
         uniqueProducts.set(String(id), product);
@@ -234,50 +234,34 @@
   }
 
   function getProductId(prod) {
-    return prod?.id ?? prod?.uuid ?? prod?.codigo ?? prod?.code ?? prod?.sku ?? prod?.nome ?? prod?.name;
+    return prod?.id ?? prod?.uuid ?? prod?.code ?? prod?.codigo ?? prod?.sku ?? prod?.name ?? prod?.nome;
   }
 
   function getProductName(prod) {
-    return prod?.nome || prod?.name || prod?.descricao || "Produto sem nome";
+    return prod?.name || prod?.nome || prod?.description || prod?.descricao || "Produto sem nome";
   }
 
   function getProductCode(prod) {
-    return (
-      prod?.codigo ||
-      prod?.code ||
-      prod?.sku ||
-      prod?.cod ||
-      prod?.barcode ||
-      prod?.referencia ||
-      ""
-    );
+    return prod?.code || prod?.codigo || prod?.sku || prod?.cod || "";
   }
 
   function getProductPrice(prod) {
     const raw =
+      prod?.price ??
       prod?.preco_venda ??
       prod?.precoVenda ??
-      prod?.salePrice ??
-      prod?.sellPrice ??
-      prod?.sellingPrice ??
-      prod?.unitPrice ??
-      prod?.price ??
       prod?.preco ??
-      prod?.valor_venda ??
-      prod?.valorVenda ??
       prod?.valor ??
-      prod?.costPrice ??
-      prod?.custo ??
       0;
 
-    return parseMoneyInput(raw);
+    return Number(raw) || 0;
   }
 
   function getProductStock(prod) {
     const raw =
+      prod?.stockQty ??
       prod?.estoque_atual ??
       prod?.estoque ??
-      prod?.stockQty ??
       prod?.stock ??
       prod?.quantidade;
 
@@ -636,9 +620,9 @@
     for (const item of pdvState.cart) {
       if (item.rawProduct && item.stock !== null) {
         const nextStock = Math.max(0, item.stock - item.qty);
-        if ("estoque_atual" in item.rawProduct) item.rawProduct.estoque_atual = nextStock;
+        if ("stockQty" in item.rawProduct) item.rawProduct.stockQty = nextStock;
+        else if ("estoque_atual" in item.rawProduct) item.rawProduct.estoque_atual = nextStock;
         else if ("estoque" in item.rawProduct) item.rawProduct.estoque = nextStock;
-        else if ("stockQty" in item.rawProduct) item.rawProduct.stockQty = nextStock;
       }
     }
 
