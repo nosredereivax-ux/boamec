@@ -160,6 +160,13 @@
       container.classList.remove("active");
       container.innerHTML = "";
     }
+    // Desfaz o display:none inline gravado por showPdvHomeScreen() nas
+    // outras telas, devolvendo o controle da visibilidade à classe "active".
+    // Sem isso, setScreen() em app.js só adiciona "active" e a tela de
+    // destino continua escondida (área principal em branco após sair do PDV).
+    $$pdv('[id^="screen-"]').forEach((el) => {
+      if (el.id !== "screen-pdv") el.style.display = "";
+    });
   }
 
   function showPdvHomeScreen() {
