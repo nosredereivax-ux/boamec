@@ -85,6 +85,14 @@
     return PAYMENT_METHOD_LABELS[key] || raw;
   }
 
+  // Formas de pagamento aceitas na configuracao da empresa: o PDV so
+  // oferece as marcadas la (padrao: todas as quatro).
+  function pdvPaymentMethodOptions() {
+    const all = [["PIX", "Pix"], ["DINHEIRO", "Dinheiro"], ["CARTAO_CREDITO", "Cartao de credito"], ["CARTAO_DEBITO", "Cartao de debito"]];
+    const accepted = (typeof acceptedPaymentMethods === "function" ? acceptedPaymentMethods() : null) || ["Pix", "Dinheiro", "Cartao de credito", "Cartao de debito"];
+    return all.filter(([code, label]) => accepted.includes(label)).map(([code, label]) => `<option value="${code}" ${pdvState.paymentMethod === code ? "selected" : ""}>${label}</option>`).join("");
+  }
+
   function formatMoney(value) {
     const num = Number(value) || 0;
     return num.toLocaleString("pt-BR", {
@@ -1780,10 +1788,7 @@
               <div style="margin-bottom:10px;">
                 <label style="display:block;font-size:12px;color:#64748b;margin-bottom:4px;">Forma de pagamento</label>
                 <select id="pdv-modal-payment" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;background:#fff;">
-                  <option value="PIX" ${pdvState.paymentMethod === "PIX" ? "selected" : ""}>Pix</option>
-                  <option value="DINHEIRO" ${pdvState.paymentMethod === "DINHEIRO" ? "selected" : ""}>Dinheiro</option>
-                  <option value="CARTAO_CREDITO" ${pdvState.paymentMethod === "CARTAO_CREDITO" ? "selected" : ""}>Cartao de credito</option>
-                  <option value="CARTAO_DEBITO" ${pdvState.paymentMethod === "CARTAO_DEBITO" ? "selected" : ""}>Cartao de debito</option>
+                  ${pdvPaymentMethodOptions()}
                 </select>
               </div>
               <div id="pdv-modal-cash-box" style="margin-bottom:10px;${pdvState.paymentMethod === "DINHEIRO" || pdvState.paymentMethod === "Dinheiro" ? "" : "display:none;"}">

@@ -363,13 +363,32 @@
     if (company) {
       state.brand.name = company.nome_fantasia || "BOAMEC";
       state.brand.primary = company.cor_primaria || "#5368e8";
+      state.brand.logo = company.logo_url || state.brand.logo || "";
       state.company.legalName = company.razao_social || "";
       state.company.tradeName = company.nome_fantasia || "BOAMEC";
+      // Config da empresa: tipo PJ/PF (derivado do CPF quando nao gravado),
+      // documentos, endereco estruturado, contato, logo e PIX.
+      state.company.personType = company.tipo_pessoa || (company.cpf ? "PF" : "PJ");
+      state.company.cnpj = company.cnpj || "";
+      state.company.cpf = company.cpf || "";
+      state.company.stateRegistration = company.inscricao_estadual || "";
       state.company.phone = company.telefone || "";
+      state.company.whatsapp = company.whatsapp || "";
+      state.company.email = company.email || "";
       state.company.address = company.endereco || "";
+      state.company.street = company.logradouro || "";
+      state.company.number = company.numero || "";
+      state.company.complement = company.complemento || "";
+      state.company.district = company.bairro || "";
       state.company.city = company.cidade || "";
       state.company.state = company.estado || "";
       state.company.zip = company.cep || "";
+      state.company.logo = company.logo_url || "";
+      state.company.pixKey = company.chave_pix || "";
+      state.company.pixKeyType = company.tipo_chave_pix || "";
+      state.company.paymentMethods = Array.isArray(company.formas_pagamento) && company.formas_pagamento.length
+        ? company.formas_pagamento
+        : ["Pix", "Dinheiro", "Cartao de debito", "Cartao de credito"];
     }
 
     if (subscription) {
@@ -2011,11 +2030,25 @@
         .update({
           razao_social: companyObj.legalName || "",
           nome_fantasia: companyObj.tradeName || "",
+          tipo_pessoa: companyObj.personType || "PJ",
+          cnpj: companyObj.cnpj || "",
+          cpf: companyObj.cpf || "",
+          inscricao_estadual: companyObj.stateRegistration || "",
           telefone: companyObj.phone || "",
+          whatsapp: companyObj.whatsapp || "",
+          email: companyObj.email || "",
           endereco: companyObj.address || "",
+          logradouro: companyObj.street || "",
+          numero: companyObj.number || "",
+          complemento: companyObj.complement || "",
+          bairro: companyObj.district || "",
           cidade: companyObj.city || "",
           estado: companyObj.state || "",
-          cep: companyObj.zip || ""
+          cep: companyObj.zip || "",
+          logo_url: companyObj.logo || "",
+          chave_pix: companyObj.pixKey || "",
+          tipo_chave_pix: companyObj.pixKeyType || "",
+          formas_pagamento: Array.isArray(companyObj.paymentMethods) ? companyObj.paymentMethods : []
         })
         .eq("id", empresaId);
       if (error) throw error;
