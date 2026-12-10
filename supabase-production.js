@@ -894,14 +894,15 @@
 
   // B11: a chave de status canonica vive em app.js (statusKeyFromStatus);
   // o fallback local abaixo e identico e so vale se app.js nao a expos.
+  // Lista de situacoes do AutoGest (migration 202612100008).
   function statusKeyOf(status) {
     if (typeof window.statusKeyFromStatus === "function") return window.statusKeyFromStatus(status);
     const s = String(status || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (s.includes("cancel")) return "cancelled";
     if (s.includes("pag")) return "paid";
-    if (s.includes("concl") || s.includes("finaliz")) return "done";
-    if (s.includes("andamento")) return "progress";
-    if (s.includes("pendente")) return "pending";
+    if (s.includes("concl") || s.includes("finaliz") || s.includes("pront") || s.includes("entregue")) return "done";
+    if (s.includes("andamento") || s.includes("diagnost") || s.includes("execucao") || s.includes("agendado") || s.includes("check") || s.includes("pausad")) return "progress";
+    if (s.includes("pendente") || s.includes("orcamento")) return "pending";
     return "open";
   }
 
