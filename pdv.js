@@ -40,6 +40,9 @@
     cashSequence: 0,
     // A12: fechamentos de caixa persistidos (para listar/reimprimir).
     closings: [],
+    // Fechamentos remotos: ultimo carregamento de caixa_fechamentos
+    // (throttle de 60 s para nao buscar a cada abertura do PDV).
+    remoteClosingsLoadedAt: 0,
     // A1: id do timeout que agenda showPdvHomeScreen() (cancelavel).
     pdvShowTimeout: null
   };
@@ -262,6 +265,9 @@
     });
 
     renderPdvScreen(container);
+    // A12: busca os fechamentos de outros aparelhos para a lista de
+    // reimpressao (fire-and-forget, com throttle; falha e silenciosa).
+    loadRemoteClosings();
   }
 
   // M25: operador vem do perfil do backend ou do nome exibido na
@@ -719,6 +725,149 @@
     return movement;
   }
 
+  // A12 (tabela caixa_fechamentos, migration 202612090004): mapeia o
+  // fechamento local para as colunas da tabela. total_cartao soma debito
+  // e credito (o resumo separa os dois em byMethod). movimentos leva o
+  // detalhe necessario para reimprimir: abertura, observacoes, movimentos
+  // e totais por forma de pagamento.
+  function buildCashClosingRow(closedSession) {
+    const s = closedSession.summary || {};
+    const byMethod = Array.isArray(s.byMethod) ? s.byMethod : [];
+    const totalBy = (label) =>
+      byMethod.filter((m) => m.method === label).reduce((acc, m) => acc + (Number(m.total) || 0), 0);
+    return {
+      caixa_codigo: closedSession.id || null,
+      data_fechamento: closedSession.closedAt || new Date().toISOString(),
+      operador: getOperatorInfo().name,
+      valor_inicial: Number(s.initial || 0),
+      valor_final: Number(closedSession.countedBalance || 0),
+      diferenca: Number(closedSession.difference || 0),
+      total_vendas: Number(s.salesTotal || 0),
+      total_dinheiro: totalBy("Dinheiro"),
+      total_cartao: totalBy("Cartao de debito") + totalBy("Cartao de credito"),
+      total_pix: totalBy("Pix"),
+      total_sangrias: Number(s.withdrawals || 0),
+      total_suprimentos: Number(s.supplies || 0),
+      total_troco: Number(s.changeReturned || 0),
+      movimentos: {
+        openedAt: closedSession.openedAt || null,
+        notes: closedSession.closingNotes || "",
+        movements: Array.isArray(s.movements) ? s.movements : [],
+        byMethod
+      }
+    };
+  }
+
+  // A12: reconstrói o formato local de fechamento a partir de uma linha
+  // de caixa_fechamentos, para a lista de reimpressao aceitar fechamentos
+  // de outros aparelhos. esperado em caixa = contado - diferenca.
+  function mapRemoteCashClosing(row) {
+    if (!row || typeof row !== "object") return null;
+    const detail = row.movimentos && typeof row.movimentos === "object" ? row.movimentos : {};
+    const byMethod = Array.isArray(detail.byMethod)
+      ? detail.byMethod
+      : [
+          { method: "Dinheiro", count: 0, total: Number(row.total_dinheiro || 0) },
+          { method: "Pix", count: 0, total: Number(row.total_pix || 0) },
+          { method: "Cartao", count: 0, total: Number(row.total_cartao || 0) }
+        ].filter((m) => m.total > 0);
+    const expectedCash = Number(row.valor_final || 0) - Number(row.diferenca || 0);
+    return {
+      id: row.caixa_codigo || `CX-${String(row.id || "").slice(0, 8)}`,
+      dbId: row.id || null,
+      openedAt: detail.openedAt || row.data_fechamento || null,
+      closedAt: row.data_fechamento || null,
+      countedBalance: Number(row.valor_final || 0),
+      expectedCash,
+      difference: Number(row.diferenca || 0),
+      closingNotes: detail.notes || "",
+      summary: {
+        initial: Number(row.valor_inicial || 0),
+        supplies: Number(row.total_suprimentos || 0),
+        withdrawals: Number(row.total_sangrias || 0),
+        changeReturned: Number(row.total_troco || 0),
+        salesTotal: Number(row.total_vendas || 0),
+        expectedCash,
+        systemBalance: expectedCash,
+        todayCount: 0,
+        todayRevenue: 0,
+        avgTicket: 0,
+        byMethod,
+        movements: Array.isArray(detail.movements) ? detail.movements : []
+      }
+    };
+  }
+
+  // A12: envia o fechamento para o Supabase sem bloquear o fechamento
+  // em si. Falha (backend desligado, tabela ainda nao aplicada, rede)
+  // mantem o fechamento local e avisa — nunca desfaz o fechamento.
+  async function syncCashClosingToServer(closedSession) {
+    const backend = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND : null;
+    if (!backend || typeof backend.syncSaveCashClosing !== "function") return;
+    try {
+      const saved = await backend.syncSaveCashClosing(buildCashClosingRow(closedSession));
+      if (saved && saved.id) {
+        // B8: adota o id remoto (o fechamento local passa a ser o mesmo
+        // registro que a lista remota devolve — sem isso a mesclagem o
+        // trataria como duplicata por (caixa_codigo + data_fechamento)).
+        closedSession.dbId = saved.id;
+        savePersistedPdv();
+      } else {
+        notify("Fechamento salvo apenas neste aparelho (não foi para o servidor).", "warning");
+      }
+    } catch (err) {
+      console.warn("Falha ao sincronizar fechamento de caixa:", err);
+      notify("Fechamento salvo apenas neste aparelho (não foi para o servidor).", "warning");
+    }
+  }
+
+  // A12: carrega os fechamentos recentes do Supabase e mescla com os
+  // locais, para a lista de reimpressao mostrar fechamentos de outros
+  // aparelhos. Deduplica por id remoto (dbId) ou por (caixa_codigo +
+  // data_fechamento). Falha de rede/tabela nao aplicada e silenciosa:
+  // segue so com o historico local. Throttle de 60 s.
+  async function loadRemoteClosings() {
+    const backend = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND : null;
+    if (!backend || typeof backend.syncListCashClosings !== "function") return;
+    const now = Date.now();
+    if (now - (pdvState.remoteClosingsLoadedAt || 0) < 60000) return;
+    pdvState.remoteClosingsLoadedAt = now;
+    let rows = [];
+    try {
+      rows = await backend.syncListCashClosings(20);
+    } catch (err) {
+      console.warn("Falha ao carregar fechamentos remotos:", err);
+      return;
+    }
+    if (!Array.isArray(rows) || !rows.length) return;
+    const keyOf = (c) => (c.dbId ? `db:${c.dbId}` : `local:${c.id}|${c.closedAt}`);
+    const seen = new Set((pdvState.closings || []).map(keyOf));
+    let added = 0;
+    for (const row of rows) {
+      const closing = mapRemoteCashClosing(row);
+      if (!closing) continue;
+      if (seen.has(keyOf(closing))) continue;
+      // Mesmo fechamento ja salvo localmente antes do sync devolver o id:
+      // o local tem id+closedAt iguais mas sem dbId — adota o remoto.
+      const localKey = `local:${closing.id}|${closing.closedAt}`;
+      if (seen.has(localKey)) {
+        const idx = (pdvState.closings || []).findIndex((c) => keyOf(c) === localKey);
+        if (idx >= 0) pdvState.closings[idx] = closing;
+        seen.add(keyOf(closing));
+        added++;
+        continue;
+      }
+      seen.add(keyOf(closing));
+      pdvState.closings.push(closing);
+      added++;
+    }
+    if (!added) return;
+    pdvState.closings.sort((a, b) => new Date(b.closedAt || 0) - new Date(a.closedAt || 0));
+    pdvState.closings = pdvState.closings.slice(0, 50);
+    savePersistedPdv();
+    if (pdvState.isPdvActive) renderPdvScreen();
+  }
+
   function closeCashRegister(countedBalance, notes = "") {
     if (!pdvState.cashSession) return;
     const summary = getCashSummary();
@@ -737,11 +886,13 @@
     pdvState.lastClosingBalance = counted;
     pdvState.cashSession = null;
     // A12: o fechamento passa a ser persistido (alem do saldo) para poder
-    // ser listado e reimpresso depois. Nao ha tabela de fechamentos no
-    // Supabase, entao o historico fica no armazenamento local do PDV; o
-    // sync remoto depende de uma tabela caixa_fechamentos (passo do dono).
+    // ser listado e reimpresso depois, localmente e no Supabase
+    // (caixa_fechamentos, migration 202612090004). O sync nao bloqueia
+    // o fechamento: se falhar, o fechamento fica so neste aparelho e o
+    // usuario e avisado.
     pdvState.closings = [closedSession, ...(pdvState.closings || [])].slice(0, 50);
     savePersistedPdv();
+    syncCashClosingToServer(closedSession);
     if (pdvState.isPdvActive) renderPdvScreen();
     openClosingReportModal(closedSession);
   }
@@ -2248,6 +2399,7 @@
 
           await fetchProductsFromSupabaseIfNeeded(true);
           loadPersistedPdv();
+          loadRemoteClosings();
           renderPdvScreen(container);
         },
         true

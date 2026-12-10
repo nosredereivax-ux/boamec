@@ -142,6 +142,8 @@
     syncSaveMechanic,
     syncSaveProducts,
     syncSaveFinanceMovement,
+    syncSaveCashClosing,
+    syncListCashClosings,
     syncSavePayable,
     uploadProductImage,
     syncSaveAppointment,
@@ -1282,6 +1284,67 @@
       .single();
     if (error) throw error;
     return data;
+  }
+
+  // A12 (auditoria 2026-12-09): persiste o fechamento de caixa do PDV
+  // na tabela caixa_fechamentos (migration 202612090004). Devolve a linha
+  // criada ou false em caso de falha (padrao A13) — o chamador mantem o
+  // fechamento local e avisa, nunca desfaz o fechamento. Sem unique em
+  // (empresa_id, caixa_codigo): o codigo CX e sequencial por aparelho e
+  // pode repetir entre aparelhos; a deduplicacao na leitura e por id ou
+  // por (caixa_codigo + data_fechamento).
+  async function syncSaveCashClosing(closing) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      const { data, error } = await client
+        .from("caixa_fechamentos")
+        .insert({
+          empresa_id: empresaId,
+          caixa_codigo: closing?.caixa_codigo || null,
+          data_fechamento: closing?.data_fechamento || new Date().toISOString(),
+          operador: closing?.operador || "",
+          valor_inicial: Number(closing?.valor_inicial || 0),
+          valor_final: Number(closing?.valor_final || 0),
+          diferenca: Number(closing?.diferenca || 0),
+          total_vendas: Number(closing?.total_vendas || 0),
+          total_dinheiro: Number(closing?.total_dinheiro || 0),
+          total_cartao: Number(closing?.total_cartao || 0),
+          total_pix: Number(closing?.total_pix || 0),
+          total_sangrias: Number(closing?.total_sangrias || 0),
+          total_suprimentos: Number(closing?.total_suprimentos || 0),
+          total_troco: Number(closing?.total_troco || 0),
+          movimentos: closing?.movimentos || []
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.error("Falha ao sincronizar fechamento de caixa:", err);
+      return false;
+    }
+  }
+
+  // A12: ultimos fechamentos da empresa para a lista de reimpressao do
+  // PDV (inclui fechamentos feitos em outros aparelhos). Devolve [] em
+  // caso de falha — o chamador segue com o historico local.
+  async function syncListCashClosings(limit = 20) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return [];
+    try {
+      const { data, error } = await client
+        .from("caixa_fechamentos")
+        .select("*")
+        .eq("empresa_id", empresaId)
+        .order("data_fechamento", { ascending: false })
+        .limit(Math.max(1, Number(limit) || 20));
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      console.error("Falha ao listar fechamentos de caixa:", err);
+      return [];
+    }
   }
 
   // A8: upsert em vez de insert sempre — editar um agendamento duplicava
