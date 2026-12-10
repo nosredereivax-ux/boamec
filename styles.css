@@ -1308,6 +1308,57 @@ body.login-active .login-screen {
   font-size: 12px;
 }
 
+.os-sheet-top {
+  display: grid;
+  grid-template-columns: 1fr 170px;
+  gap: 12px;
+}
+
+.os-sheet-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.os-sheet h3 {
+  margin: 18px 0 8px;
+  font-size: 16px;
+}
+
+.os-sheet-row {
+  display: grid;
+  grid-template-columns: 1fr 120px auto;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.os-sheet-row input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.os-sheet-totals {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.os-sheet-totals .field {
+  max-width: 180px;
+}
+
+.os-sheet-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 18px;
+}
+
 .choice span,
 .vehicle-card small,
 .mechanic-card span,
