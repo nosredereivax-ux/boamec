@@ -57,6 +57,12 @@ async function setScreenAsync(screen){
 // "Finalizada" editada perdia a situacao (sem opcao no select do wizard).
 // "Pendente" vira "pending" (statusClass ja o trata). "Em andamento" e
 // "Concluído" (lista antiga) continuam mapeados para compatibilidade.
+// Situacoes em que a OS ainda nao tem o servico definido (antes do
+// diagnostico): pode avancar e salvar sem itens, e os itens entram
+// depois, na edicao. Nas demais situacoes o servico ja esta definido, e
+// a OS sem item continua bloqueada.
+const EARLY_OS_STATUSES=["Rascunho","Aberta","Check-in realizado","Em diagnóstico","Aguardando orçamento","Aguardando aprovação","Agendado para execução"];
+function osNeedsItems(sit){return !EARLY_OS_STATUSES.includes(sit)}
 function statusKeyFromStatus(status){const s=norm(status);if(s.includes("cancel"))return"cancelled";if(s.includes("pag"))return"paid";if(s.includes("concl")||s.includes("finaliz")||s.includes("pront")||s.includes("entregue"))return"done";if(s.includes("andamento")||s.includes("diagnost")||s.includes("execucao")||s.includes("agendado")||s.includes("check")||s.includes("pausad"))return"progress";if(s.includes("pendente")||s.includes("orcamento"))return"pending";return"open"}
 function statusClass(k){return k==="progress"?"progress":k==="paid"||k==="done"?"paid":k==="pending"?"pending":"open"}function veh(o){return`${escHtml(o.plate)||"Sem placa"} · ${escHtml(o.vehicle)||"Veiculo"}${o.color?` · ${escHtml(o.color)}`:""}`}function total(o){return Number(o.value??o.total??0)}
 function orderCard(o){return`<article class="order-card"><div class="order-number"><span>OS</span><strong>${o.code||Number(o.id)}</strong></div><div class="order-main"><strong>${escHtml(o.client)}</strong><span>${veh(o)}</span><span>${o.openedAt?fmtDate(o.openedAt):o.date||"Agora"}</span></div><div class="order-meta"><span class="status ${statusClass(o.statusKey)}">${escHtml(o.status)}</span><span>${money(total(o))}</span><div class="action-row"><button data-action="view-order" data-id="${o.id}" type="button">Ver</button><button data-action="edit-order" data-id="${o.id}" type="button">Editar</button><button data-action="receive-order" data-id="${o.id}" type="button">Receber</button><button data-action="print-order" data-id="${o.id}" type="button">Imprimir</button>${o.paid||o.statusKey==="cancelled"?"":`<button data-action="cancel-order" data-id="${o.id}" type="button">Cancelar</button>`}</div></div></article>`}
@@ -98,7 +104,10 @@ function nextWizardStep(){if(currentStep===6)return saveCurrentOrder();
     selectClient(pick);
   }
   if(currentStep===1&&!selectedVehicle){toast("Selecione ou cadastre o veículo antes de continuar.");return}
-  if(currentStep===3&&!wizardItems.length){toast("Adicione ao menos um serviço ou peça antes de continuar.");return}
+  // Passo 3 sem item so bloqueia quando a situacao ja pressupoe servico
+  // definido; antes do diagnostico a OS avanca sem itens e eles entram
+  // depois, na edicao.
+  if(currentStep===3&&!wizardItems.length&&osNeedsItems($("os-form").elements.situation.value)){toast("Adicione ao menos um serviço ou peça antes de continuar.");return}
   currentStep++;renderWizard();focusStepStart()}
 // M16: casa o nome digitado da peca com o cadastro (nome ou codigo).
 function findProductForWizard(name){const q=norm(name);if(!q)return null;return state.products.find(p=>norm(p.name)===q||(p.code&&norm(p.code)===q))||null}
@@ -116,8 +125,10 @@ function addWizardItem(type){const f=$("os-form").elements,n=type==="service"?f.
   wizardItems.push({type,name:n,value:v,quantity:1,unitValue:v,productId:prod?.id||null,productCode:prod?.code||""});f.serviceName.value=f.serviceValue.value=f.partName.value=f.partValue.value="";$("service-entry-form").classList.add("hidden");$("part-entry-form").classList.add("hidden");renderWizardItems();renderWizardSummary()}
 async function saveCurrentOrder(){
   const f=$("os-form").elements;
-  // A5: bloqueia OS vazia — exige cliente real, veiculo real e ao menos
-  // um item. Nome digitado sem selecao cria o cliente (A17).
+  // A5: bloqueia OS vazia — exige cliente real e veiculo real; item so
+  // e exigido quando a situacao ja pressupoe servico definido (antes do
+  // diagnostico salva sem itens). Nome digitado sem selecao cria o
+  // cliente (A17).
   if(!selectedClient){
     const typed=f.client.value.trim();
     if(!typed){toast("Selecione ou cadastre o cliente antes de salvar.");return}
@@ -129,7 +140,9 @@ async function saveCurrentOrder(){
     if(nv.name||nv.plate){const owner=nv.plate?findPlateOwner(nv.plate):null;if(owner&&owner.client!==selectedClient){toast(`Placa ${nv.plate} ja cadastrada para ${owner.client.name}.`);return}selectedVehicle={name:nv.name||"Veiculo",plate:nv.plate||"Sem placa",color:nv.color||"Cor nao informada"};}
   }
   if(!selectedVehicle){toast("Selecione ou cadastre o veículo antes de salvar.");return}
-  if(!wizardItems.length){toast("Adicione ao menos um serviço ou peça antes de salvar.");return}
+  // A5: bloqueia OS vazia quando a situacao ja pressupoe servico
+  // definido; antes do diagnostico salva sem itens e eles entram depois.
+  if(!wizardItems.length&&osNeedsItems(f.situation.value||"Aguardando aprovação")){toast("Adicione ao menos um serviço ou peça antes de salvar.");return}
   // A17: o veiculo novo passa a ser salvo no cliente.
   if(selectedClient&&selectedVehicle&&!(selectedClient.vehicles||[]).some(v=>v.plate===selectedVehicle.plate)){
     selectedClient.vehicles=[...(selectedClient.vehicles||[]),selectedVehicle];
