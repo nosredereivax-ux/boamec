@@ -1,13 +1,282 @@
 /* Cadastro de produtos: lista, formulário manual e revisão de itens lidos por IA. */
 const cadastroProduto = { editandoId: "", revisao: null, arquivoManual: null, salvando: false };
 
+/* Produtos (estoque): KPIs, alertas de estoque baixo, movimentacoes e
+   balancos de estoque (contagem fisica). O estoque minimo ja existe no
+   banco (produtos.estoque_minimo) mas nao era lido nem gravado: o
+   mapeamento e o sync passam a inclui-lo (minQty). */
+function produtoAtivo(p) { return (p.status || "ativo") === "ativo"; }
+function minEstoque(p) { return Math.max(0, Number(p.minQty || 0)); }
+function estoqueBaixo(p) { return Number(p.stockQty || 0) <= minEstoque(p); }
+function valorInvestidoProdutos() {
+  return state.products.reduce((total, p) => total + Number(p.stockQty || 0) * Number(p.cost || 0), 0);
+}
+function tipoMovimentoLabel(t) {
+  return { entrada: "Entrada", saida: "Saída", ajuste: "Ajuste" }[t] || t;
+}
+
+function lowStockItemHtml(p) {
+  const min = minEstoque(p);
+  return `<div class="module-item" data-search="${escaparHtmlProduto(norm(`${p.code || ""} ${p.name || ""}`))}"><div><strong>${escaparHtmlProduto(p.code)} · ${escaparHtmlProduto(p.name)}</strong><span>Estoque ${Number(p.stockQty || 0)} · Mínimo ${min}${Number(p.stockQty || 0) === 0 ? " · Sem estoque" : ""}</span></div><button data-action="open-stock-movement" data-product="${escaparHtmlProduto(p.id)}" type="button">Movimentar</button></div>`;
+}
+
+function movimentoResumoHtml(m) {
+  return `<div class="module-item" data-search="${escaparHtmlProduto(norm(`${m.productCode || ""} ${m.productName || ""} ${m.type || ""} ${m.reason || ""}`))}"><div><strong>${tipoMovimentoLabel(m.type)} · ${escaparHtmlProduto(m.productName || "")}</strong><span>${fmtDate(m.createdAt)} · Qtd ${Number(m.quantity || 0)} · Estoque após ${m.stockAfter == null ? "—" : Number(m.stockAfter)}${m.reason ? ` · ${escaparHtmlProduto(m.reason)}` : ""}${m.dbId ? "" : " · só neste aparelho"}</span></div></div>`;
+}
+
+function balancoResumoHtml(c) {
+  const divergentes = (c.items || []).filter((i) => Number(i.divergence || 0) !== 0).length;
+  return `<div class="module-item" data-search="${escaparHtmlProduto(norm(c.title || ""))}"><div><strong>${escaparHtmlProduto(c.title)} · ${c.status === "finalizada" ? "Finalizada" : "Aberta"}</strong><span>${fmtDate(c.createdAt)} · ${(c.items || []).length} produtos · ${divergentes} divergência(s)${c.ajustesAplicados ? " · Ajustes aplicados" : ""}</span></div><button data-action="open-stock-count" data-id="${escaparHtmlProduto(c.id)}" type="button">Abrir</button></div>`;
+}
+
 function openProductsModule() {
+  const ativos = state.products.filter(produtoAtivo);
+  const baixos = ativos.filter(estoqueBaixo);
+  const movimentos = (state.stockMovements || []).slice(0, 10);
+  const balancos = (state.stockCounts || []).slice(0, 10);
   showModal(
     "Módulo",
     "Produtos",
-    `<label class="modal-search"><span data-icon="search"></span><input data-modal-search="products" placeholder="Buscar produto" /></label><div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
-    `<button class="danger" data-action="new-product" type="button">Novo produto</button>`
+    `<div class="inventory-strip produto-kpi">
+      <article><span>Produtos ativos</span><strong>${ativos.length}</strong></article>
+      <article><span>Estoque baixo</span><strong>${baixos.length}</strong></article>
+      <article><span>Valor investido</span><strong>${money(valorInvestidoProdutos())}</strong></article>
+    </div>
+    <label class="modal-search"><span data-icon="search"></span><input data-modal-search="products" placeholder="Buscar produto" /></label>
+    <h3 class="produto-secao">Estoque baixo</h3>
+    <div class="module-list">${baixos.length ? baixos.map(lowStockItemHtml).join("") : `<div class="empty-state">Nenhum produto em estoque baixo.</div>`}</div>
+    <h3 class="produto-secao">Movimentações recentes</h3>
+    <div class="module-list">${movimentos.length ? movimentos.map(movimentoResumoHtml).join("") : `<div class="empty-state">Nenhuma movimentação registrada.</div>`}</div>
+    <h3 class="produto-secao">Balanços de estoque</h3>
+    <div class="module-list">${balancos.length ? balancos.map(balancoResumoHtml).join("") : `<div class="empty-state">Nenhuma contagem criada.</div>`}</div>
+    <h3 class="produto-secao">Todos os produtos</h3>
+    <div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
+    `<button class="danger" data-action="new-product" type="button">Novo produto</button><button data-action="new-stock-movement" type="button">Nova movimentação</button><button data-action="new-stock-count" type="button">Nova contagem</button>`
   );
+  carregarEstoqueRemotoProdutos();
+}
+
+// Carrega movimentacoes e balancos do Supabase e mescla com os locais
+// (dedupe por id do servidor). So recarrega 1x a cada 60 s e so redesenha
+// o modulo se ele ainda estiver aberto e sem busca digitada.
+let estoqueRemotoUltimaCarga = 0;
+async function carregarEstoqueRemotoProdutos() {
+  const backend = window.BOAMEC_BACKEND;
+  if (!backend?.enabled) return;
+  if (Date.now() - estoqueRemotoUltimaCarga < 60000) return;
+  estoqueRemotoUltimaCarga = Date.now();
+  try {
+    const [movs, bals] = await Promise.all([
+      typeof backend.syncListStockMovements === "function" ? backend.syncListStockMovements(50) : [],
+      typeof backend.syncListStockCounts === "function" ? backend.syncListStockCounts(20) : [],
+    ]);
+    let mudou = false;
+    (movs || []).forEach((row) => {
+      if ((state.stockMovements || []).some((m) => m.dbId === row.id || m.id === row.id)) return;
+      const prod = state.products.find((p) => p.id === row.produto_id || (row.produto_codigo && p.code === row.produto_codigo));
+      state.stockMovements = [{
+        id: row.id, dbId: row.id,
+        productId: row.produto_id, productCode: row.produto_codigo || "",
+        productName: prod ? prod.name : (row.produto_codigo || "Produto"),
+        type: row.tipo, quantity: Number(row.quantidade || 0),
+        stockAfter: row.estoque_apos == null ? null : Number(row.estoque_apos),
+        reason: row.motivo || row.observacao || "",
+        createdAt: row.data_movimento || row.created_at,
+      }, ...(state.stockMovements || [])];
+      mudou = true;
+    });
+    (bals || []).forEach((row) => {
+      if ((state.stockCounts || []).some((c) => c.dbId === row.id || c.id === row.id)) return;
+      state.stockCounts = [{
+        id: row.id, dbId: row.id, title: row.titulo, status: row.status,
+        ajustesAplicados: Boolean(row.ajustes_aplicados),
+        createdBy: row.criado_por || "", createdAt: row.created_at,
+        finalizedAt: row.finalizado_em || null,
+        items: (row.estoque_balanco_itens || []).map((it) => ({
+          productId: it.produto_id, productCode: it.produto_codigo || "",
+          productName: it.produto_nome || "",
+          systemQty: Number(it.estoque_sistema || 0),
+          countedQty: it.quantidade_contada == null ? null : Number(it.quantidade_contada),
+          divergence: Number(it.divergencia || 0),
+        })),
+      }, ...(state.stockCounts || [])];
+      mudou = true;
+    });
+    if (!mudou) return;
+    state.stockMovements = (state.stockMovements || []).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 200);
+    state.stockCounts = (state.stockCounts || []).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 50);
+    saveState();
+    const busca = document.querySelector("[data-modal-search='products']");
+    if (document.getElementById("modal")?.classList.contains("show")
+      && document.getElementById("modal-title")?.textContent === "Produtos"
+      && !busca?.value) openProductsModule();
+  } catch (err) {
+    console.error("[BOAMEC] Falha ao carregar estoque remoto:", err);
+  }
+}
+
+function openStockMovementForm(productId = "") {
+  const produtos = state.products.filter(produtoAtivo);
+  if (!produtos.length) { toast("Cadastre um produto antes de movimentar o estoque."); return; }
+  const selecionado = produtos.find((p) => p.id === productId) || produtos[0];
+  showModal(
+    "Estoque",
+    "Nova movimentação",
+    `<label class="field"><span>Produto</span><select data-movimento-produto>${produtos.map((p) => `<option value="${escaparHtmlProduto(p.id)}" ${p.id === selecionado.id ? "selected" : ""}>${escaparHtmlProduto(p.code ? `${p.code} · ` : "")}${escaparHtmlProduto(p.name)} (estoque ${Number(p.stockQty || 0)})</option>`).join("")}</select></label>
+    <label class="field"><span>Tipo</span><select data-movimento-tipo><option value="entrada">Entrada (soma)</option><option value="saida">Saída (subtrai)</option><option value="ajuste">Ajuste (define o novo estoque)</option></select></label>
+    <label class="field"><span>Quantidade</span><input data-movimento-quantidade type="number" min="0" step="1" inputmode="numeric" placeholder="Ex: 10" /></label>
+    <label class="field"><span>Motivo / observação</span><input data-movimento-motivo placeholder="Ex: Compra, venda avulsa, perda, contagem" /></label>
+    <p class="produto-aviso">Entrada soma, saída subtrai e ajuste define o estoque final. A saída nunca deixa o estoque negativo.</p>`,
+    `<button data-action="close-modal" type="button">Cancelar</button><button class="danger" data-action="save-stock-movement" type="button">Salvar movimentação</button>`
+  );
+}
+
+async function saveStockMovement() {
+  const produto = state.products.find((p) => p.id === (document.querySelector("[data-movimento-produto]")?.value || ""));
+  if (!produto) { toast("Escolha um produto."); return; }
+  const tipo = document.querySelector("[data-movimento-tipo]")?.value || "entrada";
+  const qtd = Math.trunc(Number(document.querySelector("[data-movimento-quantidade]")?.value || ""));
+  const motivo = document.querySelector("[data-movimento-motivo]")?.value.trim() || "";
+  if (!(qtd > 0)) { toast("Informe uma quantidade maior que zero."); return; }
+  const atual = Number(produto.stockQty || 0);
+  const novo = tipo === "entrada" ? atual + qtd : tipo === "saida" ? atual - qtd : qtd;
+  if (novo < 0) { toast(`Saída maior que o estoque (${atual}). Ajuste a quantidade.`); return; }
+  produto.stockQty = novo;
+  const movimento = {
+    id: `m${Date.now()}`, dbId: "", productId: produto.id, productCode: produto.code || "",
+    productName: produto.name, type: tipo, quantity: qtd, stockAfter: novo,
+    reason: motivo, createdAt: new Date().toISOString(),
+  };
+  state.stockMovements = [movimento, ...(state.stockMovements || [])].slice(0, 200);
+  saveState();
+  // O novo estoque precisa ir para o cadastro de produtos, senao o
+  // proximo load do Supabase sobrescreve com o valor antigo.
+  if (window.BOAMEC_BACKEND?.enabled && typeof window.BOAMEC_BACKEND.syncSaveProducts === "function") {
+    try { await window.BOAMEC_BACKEND.syncSaveProducts(state.products); }
+    catch (err) { console.error("[BOAMEC] Erro ao sincronizar estoque apos movimentacao:", err); toast("Estoque atualizado apenas neste aparelho: não foi possível sincronizar o produto."); }
+  }
+  if (window.BOAMEC_BACKEND?.enabled && typeof window.BOAMEC_BACKEND.syncSaveStockMovement === "function") {
+    const salvo = await window.BOAMEC_BACKEND.syncSaveStockMovement({ ...movimento, produto_id: produto.id, valor_unitario: produto.cost || 0 });
+    if (salvo && salvo.id) { movimento.dbId = salvo.id; saveState(); }
+    else toast("Movimentação salva apenas neste aparelho: não foi possível sincronizar.");
+  }
+  openProductsModule();
+  toast("Movimentação salva");
+}
+
+function createStockCount() {
+  const produtos = state.products.filter(produtoAtivo);
+  if (!produtos.length) { toast("Cadastre um produto antes de contar o estoque."); return; }
+  const numero = (state.stockCounts || []).length + 1;
+  const contagem = {
+    id: `c${Date.now()}`, dbId: "", title: `Contagem #${numero}`, status: "aberta",
+    ajustesAplicados: false, createdBy: currentUser()?.name || "Operador",
+    createdAt: new Date().toISOString(), finalizedAt: null,
+    items: produtos.map((p) => ({
+      productId: p.id, productCode: p.code || "", productName: p.name,
+      systemQty: Number(p.stockQty || 0), countedQty: null, divergence: 0,
+    })),
+  };
+  state.stockCounts = [contagem, ...(state.stockCounts || [])].slice(0, 50);
+  saveState();
+  openStockCountDetail(contagem.id);
+}
+
+function lerItensContagem(c) {
+  document.querySelectorAll("[data-contagem-item]").forEach((input) => {
+    const it = c.items[Number(input.dataset.contagemItem)];
+    if (!it) return;
+    const valor = input.value.trim() === "" ? null : Math.trunc(Number(input.value));
+    it.countedQty = valor == null || !Number.isFinite(valor) || valor < 0 ? null : valor;
+    it.divergence = it.countedQty == null ? 0 : it.countedQty - Number(it.systemQty || 0);
+  });
+}
+
+async function sincronizarBalanco(c) {
+  const backend = window.BOAMEC_BACKEND;
+  if (!backend?.enabled || typeof backend.syncSaveStockCount !== "function") return false;
+  const salvo = await backend.syncSaveStockCount(c);
+  if (salvo && salvo.id) {
+    if (!c.dbId) c.dbId = salvo.id;
+    saveState();
+    return true;
+  }
+  toast("Balanço salvo apenas neste aparelho: não foi possível sincronizar.");
+  return false;
+}
+
+function openStockCountDetail(id) {
+  const c = (state.stockCounts || []).find((x) => x.id === id);
+  if (!c) { toast("Contagem não encontrada."); return; }
+  const divergentes = c.items.filter((i) => Number(i.divergence || 0) !== 0);
+  const linhas = c.items.map((it, idx) => `<tr><td>${escaparHtmlProduto(it.productName)}${it.productCode ? ` <small>(${escaparHtmlProduto(it.productCode)})</small>` : ""}</td><td class="produto-coluna-numero">${Number(it.systemQty || 0)}</td><td class="produto-coluna-numero"><input type="number" min="0" step="1" inputmode="numeric" data-contagem-item="${idx}" value="${it.countedQty == null ? "" : Number(it.countedQty)}" ${c.status === "finalizada" ? "disabled" : ""} /></td><td class="produto-coluna-numero">${it.countedQty == null ? "—" : Number(it.divergence || 0)}</td></tr>`).join("");
+  showModal(
+    "Estoque",
+    c.title,
+    `<p class="produto-aviso">Criada em ${fmtDate(c.createdAt)} por ${escaparHtmlProduto(c.createdBy || "")} · Status: ${c.status === "finalizada" ? "Finalizada" : "Aberta"}${c.ajustesAplicados ? " · Ajustes aplicados" : ""}</p>
+    <p class="produto-aviso">Finalizar a contagem não muda o estoque. Para corrigir o estoque com as divergências, use “Aplicar ajustes”: cada divergência vira uma movimentação de ajuste, para ficar rastreável.</p>
+    <div class="produto-tabela-wrap"><table class="produto-tabela"><thead><tr><th scope="col">Produto</th><th scope="col" class="produto-coluna-numero">Sistema</th><th scope="col" class="produto-coluna-numero">Contado</th><th scope="col" class="produto-coluna-numero">Divergência</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <p><strong>${divergentes.length} item(ns) com divergência.</strong></p>`,
+    `${c.status === "aberta" ? `<button class="danger" data-action="save-stock-count" data-id="${escaparHtmlProduto(c.id)}" type="button">Salvar contagem</button><button data-action="finalize-stock-count" data-id="${escaparHtmlProduto(c.id)}" type="button">Finalizar</button>` : ""}${c.status === "finalizada" && divergentes.length && !c.ajustesAplicados ? `<button class="danger" data-action="apply-stock-count" data-id="${escaparHtmlProduto(c.id)}" type="button">Aplicar ajustes</button>` : ""}<button data-action="back-to-products" type="button">Voltar</button>`,
+    "wide-modal"
+  );
+}
+
+async function saveStockCountDetail(id) {
+  const c = (state.stockCounts || []).find((x) => x.id === id);
+  if (!c) return;
+  lerItensContagem(c);
+  saveState();
+  await sincronizarBalanco(c);
+  openStockCountDetail(id);
+  toast("Contagem salva");
+}
+
+async function finalizeStockCount(id) {
+  const c = (state.stockCounts || []).find((x) => x.id === id);
+  if (!c) return;
+  lerItensContagem(c);
+  c.status = "finalizada";
+  c.finalizedAt = new Date().toISOString();
+  saveState();
+  await sincronizarBalanco(c);
+  openStockCountDetail(id);
+  toast("Contagem finalizada. O estoque não foi alterado: use “Aplicar ajustes” para corrigir as divergências.");
+}
+
+async function applyStockCountAdjustments(id) {
+  const c = (state.stockCounts || []).find((x) => x.id === id);
+  if (!c || c.status !== "finalizada" || c.ajustesAplicados) return;
+  const divergentes = c.items.filter((i) => i.countedQty != null && Number(i.divergence || 0) !== 0);
+  if (!divergentes.length) { toast("Nenhuma divergência para ajustar."); return; }
+  let aplicados = 0;
+  for (const it of divergentes) {
+    const produto = state.products.find((p) => p.id === it.productId);
+    if (!produto) continue;
+    produto.stockQty = Number(it.countedQty);
+    const movimento = {
+      id: `m${Date.now()}${aplicados}`, dbId: "", productId: produto.id, productCode: produto.code || "",
+      productName: produto.name, type: "ajuste", quantity: Number(it.countedQty),
+      stockAfter: Number(it.countedQty),
+      reason: `Ajuste da ${c.title} (sistema ${Number(it.systemQty || 0)} → contado ${Number(it.countedQty)})`,
+      createdAt: new Date().toISOString(),
+    };
+    state.stockMovements = [movimento, ...(state.stockMovements || [])].slice(0, 200);
+    aplicados++;
+    if (window.BOAMEC_BACKEND?.enabled && typeof window.BOAMEC_BACKEND.syncSaveStockMovement === "function") {
+      const salvo = await window.BOAMEC_BACKEND.syncSaveStockMovement({ ...movimento, produto_id: produto.id, valor_unitario: produto.cost || 0 });
+      if (salvo && salvo.id) movimento.dbId = salvo.id;
+    }
+  }
+  c.ajustesAplicados = true;
+  saveState();
+  if (window.BOAMEC_BACKEND?.enabled && typeof window.BOAMEC_BACKEND.syncSaveProducts === "function") {
+    try { await window.BOAMEC_BACKEND.syncSaveProducts(state.products); }
+    catch (err) { console.error("[BOAMEC] Erro ao sincronizar estoque apos ajustes do balanco:", err); toast("Estoque atualizado apenas neste aparelho: não foi possível sincronizar os produtos."); }
+  }
+  await sincronizarBalanco(c);
+  openStockCountDetail(id);
+  toast(`${aplicados} ajuste(s) aplicado(s) ao estoque.`);
 }
 
 function openProductForm(id = "") {
@@ -110,6 +379,10 @@ function formularioProdutoHtml(produto) {
           <span>Estoque</span>
           <input name="estoque" type="number" min="0" step="1" inputmode="numeric" value="${Number(produto.stockQty) || 0}" />
         </label>
+        <label class="field">
+          <span>Estoque mínimo</span>
+          <input name="minimo" type="number" min="0" step="1" inputmode="numeric" value="${Number(produto.minQty) || 0}" placeholder="0" />
+        </label>
       </div>
       <div class="produto-campos-linha produto-campos-linha--tres">
         <label class="field">
@@ -137,7 +410,7 @@ function produtoResumoHtml(produto) {
     ? `<img class="produto-miniatura" src="${escaparHtmlProduto(produto.imageUrl)}" alt="" loading="lazy" />`
     : `<span class="produto-miniatura produto-miniatura--vazia" aria-hidden="true"></span>`;
 
-  return `<div class="module-item" data-search="${escaparHtmlProduto(`${produto.code || ""} ${produto.name || ""}`.toLowerCase())}">${miniatura}<div><strong>${escaparHtmlProduto(produto.code)} · ${escaparHtmlProduto(produto.name)}</strong><span>Estoque ${produto.stockQty} ${escaparHtmlProduto(produto.unit)} · Venda ${money(produto.price)}</span></div><div class="module-actions-inline"><button data-action="edit-product" data-id="${produto.id}" type="button">Abrir</button><button class="danger" data-action="delete-product" data-id="${produto.id || produto.code}" type="button">Excluir</button></div></div>`;
+  return `<div class="module-item" data-search="${escaparHtmlProduto(`${produto.code || ""} ${produto.name || ""}`.toLowerCase())}">${miniatura}<div><strong>${escaparHtmlProduto(produto.code)} · ${escaparHtmlProduto(produto.name)}</strong><span>Estoque ${produto.stockQty}${Number(produto.minQty || 0) > 0 ? ` · Mín ${produto.minQty}` : ""} ${escaparHtmlProduto(produto.unit)} · Venda ${money(produto.price)}</span></div><div class="module-actions-inline"><button data-action="edit-product" data-id="${produto.id}" type="button">Abrir</button><button class="danger" data-action="delete-product" data-id="${produto.id || produto.code}" type="button">Excluir</button></div></div>`;
 }
 
 function linhaRevisaoHtml(item, indice) {
@@ -310,6 +583,7 @@ function salvarFormularioManual(evento) {
       nome: dados.nome,
       codigo: dados.codigo,
       quantidade: dados.estoque,
+      minimo: dados.minimo,
       custo: dados.custo,
       venda: dados.venda,
       arquivo: cadastroProduto.arquivoManual,
@@ -389,6 +663,7 @@ function linhaProdutoParaSalvar(item, imagemUrl) {
     name: String(item.nome).trim(),
     description: "",
     stockQty: Math.trunc(valorMonetarioProduto(item.quantidade)),
+    minQty: Math.max(0, Math.trunc(valorMonetarioProduto(item.minimo ?? item.minQty ?? 0))),
     cost: valorMonetarioProduto(item.custo),
     price: valorMonetarioProduto(item.venda),
     unit: "UN",

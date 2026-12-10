@@ -144,6 +144,10 @@
     syncSaveFinanceMovement,
     syncSaveCashClosing,
     syncListCashClosings,
+    syncSaveStockMovement,
+    syncListStockMovements,
+    syncSaveStockCount,
+    syncListStockCounts,
     syncSavePayable,
     uploadProductImage,
     syncSaveAppointment,
@@ -1208,6 +1212,7 @@
       name: p.nome,
       description: p.descricao || "",
       stockQty: Number(p.estoque_atual || 0),
+      minQty: Number(p.estoque_minimo || 0),
       unit: p.unidade || "UN",
       cost: Number(p.preco_custo || 0),
       price: Number(p.preco_venda || 0),
@@ -1241,6 +1246,7 @@
       nome: p.name,
       unidade: "UN",
       estoque_atual: p.stockQty,
+      estoque_minimo: Number(p.minQty || 0),
       preco_custo: p.cost,
       preco_venda: p.price,
       status: "ativo",
@@ -1343,6 +1349,157 @@
       return Array.isArray(data) ? data : [];
     } catch (err) {
       console.error("Falha ao listar fechamentos de caixa:", err);
+      return [];
+    }
+  }
+
+  // Produtos (estoque): grava uma movimentacao de estoque na tabela
+  // estoque_movimentacoes (migration 202612090005; a tabela ja existia
+  // na base, a migration so adiciona produto_codigo/estoque_apos/motivo).
+  // Devolve a linha criada ou false (padrao A13) — o chamador mantem a
+  // movimentacao local e avisa. Produto so local (id "p...") nao tem
+  // linha em produtos, entao o FK produto_id impediria o insert: nesse
+  // caso devolve false e a movimentacao fica so local ate o produto ser
+  // sincronizado. Nunca lanca excecao.
+  async function syncSaveStockMovement(mov) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    const produtoId = String(mov?.produto_id || "");
+    if (!UUID_PATTERN.test(produtoId)) return false;
+    try {
+      const { data, error } = await client
+        .from("estoque_movimentacoes")
+        .insert({
+          empresa_id: empresaId,
+          produto_id: produtoId,
+          produto_codigo: mov?.produto_codigo || null,
+          tipo: mov?.tipo,
+          quantidade: Number(mov?.quantidade || 0),
+          valor_unitario: Number(mov?.valor_unitario || 0),
+          estoque_apos: mov?.estoque_apos == null ? null : Number(mov.estoque_apos),
+          motivo: mov?.motivo || null,
+          origem: "Produtos",
+          observacao: mov?.motivo || null,
+          data_movimento: mov?.created_at || new Date().toISOString(),
+          criado_por: window.BOAMEC_BACKEND.user?.id || null
+        })
+        .select("*")
+        .single();
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.error("Falha ao sincronizar movimentacao de estoque:", err);
+      return false;
+    }
+  }
+
+  // Produtos (estoque): ultimas movimentacoes da empresa. Devolve [] em
+  // caso de falha — o chamador segue com o historico local.
+  async function syncListStockMovements(limit = 50) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return [];
+    try {
+      const { data, error } = await client
+        .from("estoque_movimentacoes")
+        .select("*")
+        .eq("empresa_id", empresaId)
+        .order("data_movimento", { ascending: false })
+        .limit(Math.max(1, Number(limit) || 50));
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      console.error("Falha ao listar movimentacoes de estoque:", err);
+      return [];
+    }
+  }
+
+  // Produtos (estoque): grava um balanco de estoque com seus itens
+  // (migration 202612090006). Na primeira vez insere e devolve a linha
+  // com o id do servidor (o chamador guarda em count.dbId); depois
+  // atualiza o cabecalho e recria os itens. Devolve a linha ou false.
+  // Nunca lanca excecao.
+  async function syncSaveStockCount(count) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    const itens = (count?.items || []).map((it) => ({
+      produto_id: UUID_PATTERN.test(String(it.productId || "")) ? it.productId : null,
+      produto_codigo: it.productCode || null,
+      produto_nome: it.productName || "",
+      estoque_sistema: Number(it.systemQty || 0),
+      quantidade_contada: it.countedQty == null ? null : Number(it.countedQty),
+      divergencia: Number(it.divergence || 0)
+    }));
+    try {
+      let balancoId = count?.dbId || null;
+      if (!balancoId) {
+        const { data, error } = await client
+          .from("estoque_balancos")
+          .insert({
+            empresa_id: empresaId,
+            titulo: count?.title || "Contagem",
+            status: count?.status || "aberta",
+            ajustes_aplicados: Boolean(count?.ajustesAplicados),
+            criado_por: count?.createdBy || "",
+            created_at: count?.createdAt || new Date().toISOString(),
+            finalizado_em: count?.finalizedAt || null
+          })
+          .select("*")
+          .single();
+        if (error) throw error;
+        balancoId = data.id;
+      } else {
+        const { error } = await client
+          .from("estoque_balancos")
+          .update({
+            titulo: count?.title || "Contagem",
+            status: count?.status || "aberta",
+            ajustes_aplicados: Boolean(count?.ajustesAplicados),
+            finalizado_em: count?.finalizedAt || null
+          })
+          .eq("id", balancoId)
+          .eq("empresa_id", empresaId);
+        if (error) throw error;
+        const { error: erroApagar } = await client
+          .from("estoque_balanco_itens")
+          .delete()
+          .eq("balanco_id", balancoId);
+        if (erroApagar) throw erroApagar;
+      }
+      if (itens.length) {
+        const { error } = await client
+          .from("estoque_balanco_itens")
+          .insert(itens.map((it) => ({ ...it, balanco_id: balancoId })));
+        if (error) throw error;
+      }
+      const { data, error } = await client
+        .from("estoque_balancos")
+        .select("*, estoque_balanco_itens(*)")
+        .eq("id", balancoId)
+        .single();
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.error("Falha ao sincronizar balanco de estoque:", err);
+      return false;
+    }
+  }
+
+  // Produtos (estoque): ultimos balancos da empresa, com os itens.
+  // Devolve [] em caso de falha — o chamador segue com a lista local.
+  async function syncListStockCounts(limit = 20) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return [];
+    try {
+      const { data, error } = await client
+        .from("estoque_balancos")
+        .select("*, estoque_balanco_itens(*)")
+        .eq("empresa_id", empresaId)
+        .order("created_at", { ascending: false })
+        .limit(Math.max(1, Number(limit) || 20));
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      console.error("Falha ao listar balancos de estoque:", err);
       return [];
     }
   }
