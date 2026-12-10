@@ -930,6 +930,9 @@
       pago: Boolean(f.pago),
       forma_pagamento: f.forma_pagamento || null
     };
+    // Diagnostico so vai na linha quando preenchido — antes da migration
+    // 0009 a coluna nao existe e o upsert falharia.
+    if (f.diagnostico) row.diagnostico = f.diagnostico;
     if (f.data_finalizacao) row.data_finalizacao = f.data_finalizacao;
     if (f.data_pagamento) row.data_pagamento = f.data_pagamento;
     return row;
@@ -1071,6 +1074,7 @@
             openedAt: o.data_abertura,
             km: o.km ? String(o.km) : "",
             complaint: o.relato_cliente || "",
+            diagnosis: o.diagnostico || "",
             paid: Boolean(o.pago),
             paymentMethod: o.forma_pagamento || "Pix",
             paidAt: o.data_pagamento || null,
@@ -1601,9 +1605,7 @@
 
       // Upsert na tabela ordens_servico (linha montada pelo construtor
       // compartilhado com syncSavePdvSale — B17).
-      const { data: osData, error: osErr } = await client
-        .from("ordens_servico")
-        .upsert(buildOrdemServicoRow(empresaId, {
+      const osRow = buildOrdemServicoRow(empresaId, {
           numero: num,
           cliente_nome: orderObj.client,
           telefone: orderObj.phone || "",
@@ -1612,6 +1614,7 @@
           cor: orderObj.color || "",
           km: orderObj.km,
           relato_cliente: orderObj.complaint || "",
+          diagnostico: orderObj.diagnosis || "",
           status: orderObj.status || "Aberta",
           valor_mao_obra: laborValue,
           valor_pecas: partsValue,
@@ -1620,9 +1623,13 @@
           valor_total: totalValue,
           pago: Boolean(orderObj.paid),
           forma_pagamento: orderObj.paymentMethod || null
-        }), { onConflict: "empresa_id,numero" })
-        .select("id")
-        .single();
+        });
+      let osRes = await client.from("ordens_servico").upsert(osRow, { onConflict: "empresa_id,numero" }).select("id").single();
+      // A coluna diagnostico so existe depois da migration 0009: se o
+      // banco ainda nao tem a coluna, regrava sem ela e o diagnostico
+      // fica so neste aparelho ate a migration ser aplicada.
+      if (osRes.error && /diagnostico/i.test(String(osRes.error.message || ""))) { delete osRow.diagnostico; osRes = await client.from("ordens_servico").upsert(osRow, { onConflict: "empresa_id,numero" }).select("id").single(); }
+      const { data: osData, error: osErr } = osRes;
 
       if (osErr || !osData?.id) {
         console.error("[BOAMEC] Erro ao gravar OS principal:", osErr);
