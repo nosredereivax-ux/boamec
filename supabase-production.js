@@ -26,6 +26,13 @@
       const errEl = document.getElementById("login-error");
       if (errEl) errEl.textContent = "Login indisponivel: autenticacao nao configurada neste ambiente. Contate o suporte.";
     }
+    // M22: retorno OAuth com o backend desabilitado nao pode travar na
+    // tela de "Verificando...": limpa os tokens da URL e explica.
+    if (window.location.hash.includes("access_token=") || window.location.search.includes("code=")) {
+      try { window.history.replaceState({}, document.title, window.location.pathname); } catch (_) {}
+      const errEl = document.getElementById("login-error");
+      if (errEl) errEl.textContent = "Não foi possível concluir o login com o Google: autenticação indisponível neste ambiente. Tente entrar com e-mail e senha.";
+    }
     const form = document.getElementById("login-form");
     const toggle = document.getElementById("login-mode-toggle");
     toggle?.addEventListener("click", () => {
@@ -52,14 +59,50 @@
   /* ─────────────────────────────────────────────
      1. Cliente Supabase
   ───────────────────────────────────────────── */
-  const client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true,
-      flowType: "implicit",
-    },
-  });
+  // M19: "Manter conectado" decide a persistencia. A preferencia fica em
+  // localStorage ("boamec-remember-me"); com ela desligada o cliente e
+  // criado com persistSession:false, entao a sessao vive so na memoria e
+  // um refresh volta ao login. O cliente pode ser recriado no login
+  // (quando o checkbox muda), junto com o listener de auth (secao 10).
+  const REMEMBER_KEY = "boamec-remember-me";
+  function readRememberPref() {
+    try { return localStorage.getItem(REMEMBER_KEY) !== "0"; } catch (_) { return true; }
+  }
+  function buildSupabaseClient(persistSession) {
+    return window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+      auth: {
+        persistSession,
+        autoRefreshToken: persistSession,
+        detectSessionInUrl: true,
+        flowType: "implicit",
+      },
+    });
+  }
+  function supabaseStorageKey() {
+    try {
+      const host = new URL(cfg.supabaseUrl).hostname.split(".")[0];
+      return `sb-${host}-auth-token`;
+    } catch (_) { return ""; }
+  }
+  let clientPersistsSession = readRememberPref();
+  let client = buildSupabaseClient(clientPersistsSession);
+  function setActiveClient(nextClient, persists) {
+    client = nextClient;
+    clientPersistsSession = persists;
+    window.BOAMEC_BACKEND.client = nextClient;
+    attachAuthListener(nextClient);
+  }
+  // M19: garante que o cliente ativo respeita o checkbox atual antes de
+  // autenticar; sem isso, um login com "Manter conectado" desmarcado
+  // persistiria a sessao no cliente criado com persistSession:true.
+  function ensureClientMatchesRemember(remember) {
+    if (remember === clientPersistsSession) return;
+    if (!remember) {
+      // Remove qualquer sessao persistida por um login anterior.
+      try { const key = supabaseStorageKey(); if (key) localStorage.removeItem(key); } catch (_) {}
+    }
+    setActiveClient(buildSupabaseClient(remember), remember);
+  }
 
   /* ─────────────────────────────────────────────
      2. Mapeamento de cargos → permissões padrão
@@ -108,7 +151,14 @@
     syncReceiveOrder,
     syncPayPayable,
     syncPayCommissions,
-    syncSaveCompany
+    syncSaveCompany,
+    syncSaveUser,
+    syncSaveBrand,
+    syncDeleteClient,
+    syncDeleteVehicle,
+    syncDeleteMechanic,
+    syncDeleteProduct,
+    syncCancelOrder
   };
 
   /* ─────────────────────────────────────────────
@@ -220,6 +270,12 @@
   /* ─────────────────────────────────────────────
      7. Perfil e Empresa
   ───────────────────────────────────────────── */
+  // M9: erros de empresa/assinatura sao verificados e propagados com
+  // mensagem especifica, em vez de seguir com company/subscription null
+  // em silencio (antes, uma falha de rede no fetch da empresa virava um
+  // login "ok" sem empresa). Perfil ausente (PGRST116) continua sendo
+  // "sem perfil" -> onboarding; qualquer outro erro vem em `error` e o
+  // chamador mostra a mensagem em vez de prosseguir.
   async function fetchProfileAndCompany(userId) {
     const { data: profile, error: profileError } = await client
       .from("usuarios")
@@ -228,22 +284,36 @@
       .single();
 
     if (profileError || !profile) {
+      if (profileError && profileError.code !== "PGRST116") {
+        console.error("[BOAMEC] Erro ao carregar perfil:", profileError);
+        return { profile: null, company: null, subscription: null, error: "Não foi possível carregar seu perfil. Verifique a conexão e tente novamente." };
+      }
       console.warn("[BOAMEC] Perfil não encontrado para uid:", userId, profileError);
       return { profile: null, company: null, subscription: null };
     }
 
-    const { data: company } = await client
+    const { data: company, error: companyError } = await client
       .from("empresas")
       .select("*")
       .eq("id", profile.empresa_id)
       .single();
 
-    const { data: subscriptions } = await client
+    if (companyError || !company) {
+      console.error("[BOAMEC] Erro ao carregar empresa:", companyError);
+      return { profile, company: null, subscription: null, error: "Não foi possível carregar os dados da empresa. Verifique a conexão e tente novamente." };
+    }
+
+    const { data: subscriptions, error: subsError } = await client
       .from("assinaturas")
       .select("*")
       .eq("empresa_id", profile.empresa_id)
       .order("data_fim", { ascending: false })
       .limit(1);
+
+    if (subsError) {
+      console.error("[BOAMEC] Erro ao carregar assinatura:", subsError);
+      return { profile, company, subscription: null, error: "Não foi possível verificar a assinatura da empresa. Verifique a conexão e tente novamente." };
+    }
 
     const subscription = subscriptions?.[0] || null;
 
@@ -308,11 +378,20 @@
     // Antes, só o login local gravava essa chave; o login via Supabase não
     // gravava, então todo refresh caía na tela de login mesmo com
     // "Manter conectado" marcado. O logout já remove essa chave em signOut().
+    // M19: com "Manter conectado" desmarcado, a chave vai para o
+    // sessionStorage (morre ao fechar a aba) em vez do localStorage —
+    // antes, este trecho gravava sempre no localStorage e anulava o
+    // checkbox. Sem preferencia registrada (ex.: OAuth), vale a
+    // preferencia salva; o padrao e manter conectado.
+    const remember = window.BOAMEC_BACKEND.rememberMe ?? readRememberPref();
+    window.BOAMEC_BACKEND.rememberMe = remember;
     try {
-      localStorage.setItem(
+      const store = remember ? localStorage : sessionStorage;
+      store.setItem(
         "oficina-premium-session",
         JSON.stringify({ userId: profile.id, loggedAt: new Date().toISOString() })
       );
+      (remember ? sessionStorage : localStorage).removeItem("oficina-premium-session");
     } catch (_) {}
 
     // Carrega dados da empresa do Supabase. A3: aguardado pelo chamador
@@ -321,18 +400,40 @@
     await loadAllData();
   }
 
-  function checkSubscriptionBlock(subscription) {
-    if (!isSubscriptionValid(subscription)) {
-      window.location.assign("/planos");
-      return false;
-    }
-    return true;
+  // M20: bloqueio padrao nos tres caminhos de login — mensagem na tela de
+  // login + signOut, sem redirecionamento silencioso para /planos (que
+  // deixava o usuario em loop). Distingue "sem assinatura" de "expirada".
+  // A mensagem e guardada em _pendingLoginMessage para o SIGNED_OUT nao
+  // apaga-la ao limpar a tela (ver secao 10).
+  let _pendingLoginMessage = "";
+  function subscriptionExpiryLabel(subscription) {
+    if (!subscription?.data_fim) return "";
+    try {
+      return new Date(subscription.data_fim).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+    } catch (_) { return ""; }
+  }
+  async function checkSubscriptionBlock(subscription) {
+    if (isSubscriptionValid(subscription)) return true;
+    const expiry = subscriptionExpiryLabel(subscription);
+    const msg = !subscription
+      ? "Sua empresa ainda nao possui uma assinatura ativa. Escolha um plano para continuar usando o sistema."
+      : `Sua assinatura expirou${expiry ? ` em ${expiry}` : ""}. Renove para continuar usando o sistema.`;
+    _pendingLoginMessage = msg;
+    try { await client.auth.signOut(); } catch (_) {}
+    callShowLogin(msg);
+    return false;
   }
 
   /* ─────────────────────────────────────────────
      8. Auth Handlers
   ───────────────────────────────────────────── */
   async function loginWithEmailPassword(email, password) {
+    // M19: le "Manter conectado" antes de autenticar e ajusta o cliente
+    // (persistSession) e a preferencia salva de acordo com ele.
+    const remember = document.getElementById("login-remember")?.checked !== false;
+    window.BOAMEC_BACKEND.rememberMe = remember;
+    try { localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0"); } catch (_) {}
+    ensureClientMatchesRemember(remember);
     setLoginLoading(true);
     setLoginMessage("");
 
@@ -356,7 +457,14 @@
 
       window.BOAMEC_BACKEND.user = authData.user;
 
-      const { profile, company, subscription } = await fetchProfileAndCompany(authData.user.id);
+      const { profile, company, subscription, error } = await fetchProfileAndCompany(authData.user.id);
+
+      // M9: erro de empresa/assinatura e mostrado, nao ignorado.
+      if (error) {
+        setLoginLoading(false);
+        setLoginMessage(error);
+        return false;
+      }
 
       if (!profile) {
         setLoginLoading(false);
@@ -364,7 +472,7 @@
         return false;
       }
 
-      if (!checkSubscriptionBlock(subscription)) {
+      if (!(await checkSubscriptionBlock(subscription))) {
         setLoginLoading(false);
         return false;
       }
@@ -442,6 +550,13 @@
   }
 
   async function signInWithGoogle() {
+    // M19: o OAuth tambem respeita "Manter conectado" — o cliente
+    // precisa ser recriado antes do redirect, senao a sessao de retorno
+    // seria persistida mesmo com o checkbox desmarcado.
+    const remember = document.getElementById("login-remember")?.checked !== false;
+    window.BOAMEC_BACKEND.rememberMe = remember;
+    try { localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0"); } catch (_) {}
+    ensureClientMatchesRemember(remember);
     callShowLogin("Abrindo login com Google...");
 
     try {
@@ -471,6 +586,9 @@
       // STORE_KEY de app.js ("boamec-production-state-v3").
       localStorage.removeItem("boamec-production-state-v3");
     }
+    // M19: a chave tambem pode estar no sessionStorage ("Manter
+    // conectado" desmarcado).
+    try { sessionStorage.removeItem("oficina-premium-session"); } catch (_) {}
     if (typeof state !== "undefined" && state) {
       state.clients = [];
       state.mechanics = [];
@@ -538,7 +656,14 @@
     window.BOAMEC_BACKEND.user = user;
 
     // 2. Busca perfil do usuário no banco de dados
-    const { profile, company, subscription } = await fetchProfileAndCompany(user.id);
+    const { profile, company, subscription, error } = await fetchProfileAndCompany(user.id);
+
+    // M9: erro de empresa/assinatura e mostrado, nao ignorado.
+    if (error) {
+      cleanAuthUrl();
+      callShowLogin(error);
+      return false;
+    }
 
     if (!profile) {
       // Usuário autenticado pelo Google, mas sem oficina cadastrada -> Exibe Onboarding!
@@ -546,7 +671,7 @@
       return false;
     }
 
-    if (!checkSubscriptionBlock(subscription)) return false;
+    if (!(await checkSubscriptionBlock(subscription))) return false;
 
     await applyProfileToAppState(profile, company, subscription);
 
@@ -570,6 +695,19 @@
     }
 
     try {
+      // M7: idempotencia — se o usuario ja tem empresa (ex.: retry apos
+      // a RPC ter criado a empresa, ou segundo clique), nao cria outra:
+      // carrega o perfil existente e entra direto no app.
+      const existing = await fetchProfileAndCompany(user.id);
+      if (existing.error) throw new Error(existing.error);
+      if (existing.profile) {
+        await applyProfileToAppState(existing.profile, existing.company, existing.subscription);
+        hideOnboarding();
+        callShowApp();
+        callSetScreen("home");
+        return true;
+      }
+
       let companyId = null;
 
       // 1. Tenta via RPC primeiro
@@ -582,7 +720,16 @@
           p_usuario_nome: nomeUsuario || null,
         });
         if (!error && data) companyId = data;
-        else if (error) console.warn("[BOAMEC] RPC criar_empresa_trial indisponível, usando fallback direto:", error.message);
+        else if (error) {
+          // M7: a RPC recusa usuario ja vinculado — nao e falha para
+          // cair no fallback (que duplicaria a empresa): busca o perfil
+          // criado pela tentativa anterior e segue com ele.
+          if (/vinculado/i.test(error.message || "")) {
+            const again = await fetchProfileAndCompany(user.id);
+            if (again.profile?.empresa_id) companyId = again.profile.empresa_id;
+            else console.warn("[BOAMEC] RPC recusou usuario ja vinculado, mas nenhum perfil foi encontrado:", error.message);
+          } else console.warn("[BOAMEC] RPC criar_empresa_trial indisponível, usando fallback direto:", error.message);
+        }
       } catch (rpcErr) {
         console.warn("[BOAMEC] Erro na RPC, aplicando fallback:", rpcErr);
       }
@@ -629,7 +776,9 @@
           throw new Error(userErr.message || "Erro ao criar perfil de usuário.");
         }
 
-        await client
+        // M7: o erro do insert da assinatura passa a ser verificado —
+        // antes era ignorado e a empresa nascia sem trial valido.
+        const { error: assErr } = await client
           .from("assinaturas")
           .insert({
             empresa_id: companyId,
@@ -638,6 +787,7 @@
             data_inicio: new Date().toISOString(),
             data_fim: new Date(Date.now() + 30 * 86400000).toISOString()
           });
+        if (assErr) throw new Error(assErr.message || "Não foi possível criar a assinatura trial.");
       }
 
       const { profile, company, subscription } = await fetchProfileAndCompany(user.id);
@@ -733,7 +883,8 @@
 
     try {
       // 1. Clientes & Veículos
-      const { data: clientsData } = await client.from("clientes").select("*, veiculos(*)");
+      // M5: filtro por empresa e limite — antes dependia 100% do RLS.
+      const { data: clientsData } = await client.from("clientes").select("*, veiculos(*)").eq("empresa_id", empresaId).limit(1000);
       if (clientsData && clientsData.length > 0) {
         state.clients = clientsData.map(c => ({
           id: c.id,
@@ -750,7 +901,7 @@
       } else { state.clients = []; }
 
       // 2. Mecânicos
-      const { data: mecsData } = await client.from("mecanicos").select("*");
+      const { data: mecsData } = await client.from("mecanicos").select("*").eq("empresa_id", empresaId).limit(1000);
       if (mecsData && mecsData.length > 0) {
         state.mechanics = mecsData.map(m => ({
           id: m.id,
@@ -761,13 +912,13 @@
       } else { state.mechanics = []; }
 
       // 3. Produtos
-      const { data: prodsData } = await client.from("produtos").select("*");
+      const { data: prodsData } = await client.from("produtos").select("*").eq("empresa_id", empresaId).limit(1000);
       if (prodsData && prodsData.length > 0) {
         state.products = prodsData.map(mapearProdutoDoBanco);
       } else { state.products = []; }
 
       // 4. Agenda
-      const { data: apptsData } = await client.from("agenda").select("*");
+      const { data: apptsData } = await client.from("agenda").select("*").eq("empresa_id", empresaId).limit(1000);
       if (apptsData && apptsData.length > 0) {
         state.appointments = apptsData.map(a => ({
           id: a.id,
@@ -784,7 +935,7 @@
       } else { state.appointments = []; }
 
       // 5. Ordens de Serviço & Itens
-      const { data: osData } = await client.from("ordens_servico").select("*, os_itens(*)").order("numero", { ascending: false });
+      const { data: osData } = await client.from("ordens_servico").select("*, os_itens(*)").eq("empresa_id", empresaId).order("numero", { ascending: false }).limit(1000);
       if (osData && osData.length > 0) {
         let maxSeq = 0;
         state.orders = osData.map(o => {
@@ -792,12 +943,21 @@
           if (num > maxSeq) maxSeq = num;
           const osIdStr = String(num).padStart(4, "0");
 
+          // M2: quantidade e valor unitario passam a ser carregados —
+          // antes o load ignorava a quantidade e o save gravava 1.
+          // `value` e o total da linha (quantidade * valor_unitario).
+          const mapItem = i => {
+            const qty = Number(i.quantidade || 1);
+            const unit = Number(i.valor_unitario || 0);
+            const lineTotal = Number(i.valor_total);
+            return { name: i.descricao, quantity: qty, unitValue: unit, value: Number.isFinite(lineTotal) ? lineTotal : qty * unit };
+          };
           const services = (o.os_itens || [])
             .filter(i => i.tipo === "servico")
-            .map(i => ({ name: i.descricao, value: Number(i.valor_unitario || 0) }));
+            .map(mapItem);
           const parts = (o.os_itens || [])
             .filter(i => i.tipo === "peca")
-            .map(i => ({ name: i.descricao, value: Number(i.valor_unitario || 0) }));
+            .map(mapItem);
 
           const sit = o.status;
           const normSit = String(sit || "").toLowerCase();
@@ -822,6 +982,7 @@
             complaint: o.relato_cliente || "",
             paid: Boolean(o.pago),
             paymentMethod: o.forma_pagamento || "Pix",
+            paidAt: o.data_pagamento || null,
             services,
             parts
           };
@@ -830,7 +991,7 @@
       } else { state.orders = []; }
 
       // 6. Contas a Pagar
-      const { data: finData } = await client.from("financeiro_movimentacoes").select("*").eq("tipo", "pagar");
+      const { data: finData } = await client.from("financeiro_movimentacoes").select("*").eq("empresa_id", empresaId).eq("tipo", "pagar").limit(1000);
       if (finData && finData.length > 0) {
         state.payables = finData.map(p => ({
           id: p.id,
@@ -838,12 +999,14 @@
           category: p.categoria || "Geral",
           dueDate: p.vencimento || "",
           value: Number(p.valor || 0),
-          paid: p.status === "pago"
+          paid: p.status === "pago",
+          paymentMethod: p.forma_pagamento || "",
+          paidAt: p.data_pagamento || null
         }));
       } else { state.payables = []; }
 
       // 7. Comissões
-      const { data: comsData } = await client.from("comissoes").select("*, ordens_servico(numero)");
+      const { data: comsData } = await client.from("comissoes").select("*, ordens_servico(numero)").eq("empresa_id", empresaId).limit(1000);
       if (comsData && comsData.length > 0) {
         state.commissions = comsData.map(c => ({
           id: c.id,
@@ -851,7 +1014,9 @@
           orderId: c.ordens_servico?.numero ? String(c.ordens_servico.numero).padStart(4, "0") : String(c.os_id),
           osDbId: c.os_id,
           value: Number(c.valor || 0),
-          paid: Boolean(c.pago)
+          paid: Boolean(c.pago),
+          paymentMethod: c.forma_pagamento || "",
+          paidAt: c.data_pagamento || null
         }));
       } else { state.commissions = []; }
 
@@ -866,6 +1031,10 @@
 
   // A13: devolve true/false em vez de engolir o erro — o chamador avisa
   // quando o cliente ficou so neste aparelho.
+  // M11: placa normalizada (maiuscula, sem espacos) e verificada antes do
+  // upsert — antes, o upsert por (empresa_id, placa) movia o veiculo para
+  // outro cliente em silencio quando a placa ja existia.
+  const normPlateDb = p => String(p || "").trim().toUpperCase();
   async function syncSaveClient(clientObj) {
     const empresaId = getEmpresaId();
     if (!empresaId) return false;
@@ -888,6 +1057,7 @@
             telefones: clientObj.phones || [],
             endereco: clientObj.address || ""
           })
+          .eq("empresa_id", empresaId)
           .eq("id", clientId);
         if (updErr) throw updErr;
       } else {
@@ -908,12 +1078,26 @@
       // Salva veículos do cliente
       if (clientId && clientObj.vehicles?.length) {
         for (const v of clientObj.vehicles) {
+          const plate = normPlateDb(v.plate);
+          if (!plate || plate === "SEM PLACA") continue;
+          // M11: recusa mover veiculo de outro cliente.
+          const { data: owner, error: ownerErr } = await client
+            .from("veiculos")
+            .select("cliente_id")
+            .eq("empresa_id", empresaId)
+            .ilike("placa", plate)
+            .maybeSingle();
+          if (ownerErr) throw ownerErr;
+          if (owner && owner.cliente_id !== clientId) {
+            console.error("[BOAMEC] Placa ja cadastrada para outro cliente:", plate);
+            return false;
+          }
           const { error: vehErr } = await client
             .from("veiculos")
             .upsert({
               empresa_id: empresaId,
               cliente_id: clientId,
-              placa: v.plate,
+              placa: plate,
               modelo: v.name,
               cor: v.color || ""
             }, { onConflict: "empresa_id,placa" });
@@ -1009,12 +1193,15 @@
     const valor = Math.max(0, Number(mov?.valor || 0));
     if (!valor) throw new Error("Valor da movimentação inválido.");
     const isSupply = mov?.subtipo === "suprimento" || mov?.tipo === "entrada";
+    // M17: troco e saida de caixa com descricao propria (nao "sangria").
+    const isChange = mov?.subtipo === "troco";
+    const label = isSupply ? "Suprimento" : isChange ? "Troco" : "Sangria";
     const { data, error } = await client
       .from("financeiro_movimentacoes")
       .insert({
         empresa_id: empresaId,
         tipo: isSupply ? "receber" : "pagar",
-        descricao: `${isSupply ? "Suprimento" : "Sangria"} — caixa ${mov?.caixa_codigo || ""}${mov?.observacao ? ` — ${mov.observacao}` : ""}`,
+        descricao: `${label} — caixa ${mov?.caixa_codigo || ""}${mov?.observacao ? ` — ${mov.observacao}` : ""}`,
         categoria: "Caixa PDV",
         valor,
         desconto: 0,
@@ -1094,8 +1281,11 @@
 
     try {
       const num = Number(orderObj.id);
-      const laborValue = (orderObj.services || []).reduce((s, x) => s + Number(x.value || 0), 0);
-      const partsValue = (orderObj.parts || []).reduce((s, x) => s + Number(x.value || 0), 0);
+      // M2: total da linha = quantidade * valor unitario (antes somava
+      // so o valor unitario e gravava quantidade 1).
+      const lineTotal = x => Number(x.quantity || 1) * Number(x.unitValue ?? x.value ?? 0);
+      const laborValue = (orderObj.services || []).reduce((s, x) => s + lineTotal(x), 0);
+      const partsValue = (orderObj.parts || []).reduce((s, x) => s + lineTotal(x), 0);
 
       // Upsert na tabela ordens_servico
       const { data: osData, error: osErr } = await client
@@ -1133,7 +1323,7 @@
       // A14: apaga e reinsere itens de OS verificando cada erro — antes,
       // um delete ou insert falho era ignorado e a OS era confirmada
       // incompleta (ou com itens antigos duplicados).
-      const { error: delErr } = await client.from("os_itens").delete().eq("os_id", osDbId);
+      const { error: delErr } = await client.from("os_itens").delete().eq("empresa_id", empresaId).eq("os_id", osDbId);
       if (delErr) {
         console.error("[BOAMEC] Erro ao apagar itens antigos da OS:", delErr);
         return false;
@@ -1145,16 +1335,19 @@
           os_id: osDbId,
           tipo: "servico",
           descricao: s.name,
-          quantidade: 1,
-          valor_unitario: Number(s.value || 0)
+          quantidade: Number(s.quantity || 1),
+          valor_unitario: Number(s.unitValue ?? s.value ?? 0)
         })),
         ...(orderObj.parts || []).map(p => ({
           empresa_id: empresaId,
           os_id: osDbId,
+          // M16: peca do cadastro grava o produto (sincroniza o estoque
+          // na baixa feita em saveCurrentOrder, em app.js).
+          produto_id: UUID_PATTERN.test(String(p.productId || "")) ? p.productId : null,
           tipo: "peca",
           descricao: p.name,
-          quantidade: 1,
-          valor_unitario: Number(p.value || 0)
+          quantidade: Number(p.quantity || 1),
+          valor_unitario: Number(p.unitValue ?? p.value ?? 0)
         }))
       ];
 
@@ -1288,18 +1481,35 @@
       if (!UUID_PATTERN.test(String(item.id))) continue;
       const quantidade = Number(item.qty);
 
-      const { data: produto, error: produtoErr } = await client
-        .from("produtos")
-        .select("estoque_atual")
-        .eq("id", item.id)
-        .single();
-      if (produtoErr) throw produtoErr;
-
-      const { error: estoqueErr } = await client
-        .from("produtos")
-        .update({ estoque_atual: Math.max(0, Number(produto.estoque_atual || 0) - quantidade) })
-        .eq("id", item.id);
-      if (estoqueErr) throw estoqueErr;
+      // M8: baixa atomica via RPC baixar_estoque_produto (migration
+      // 202612090003). Se a RPC ainda nao foi aplicada no banco, usa o
+      // update guardado: so escreve se o estoque atual ainda cobre a
+      // quantidade e nunca deixa o estoque negativo.
+      const { error: rpcErr } = await client.rpc("baixar_estoque_produto", {
+        p_empresa_id: empresaId,
+        p_produto_id: item.id,
+        p_quantidade: quantidade
+      });
+      if (rpcErr) {
+        const rpcMissing = /could not find|42883|PGRST202/i.test(`${rpcErr.code || ""} ${rpcErr.message || ""}`);
+        if (!rpcMissing) throw rpcErr;
+        const { data: produto, error: produtoErr } = await client
+          .from("produtos")
+          .select("estoque_atual")
+          .eq("empresa_id", empresaId)
+          .eq("id", item.id)
+          .single();
+        if (produtoErr) throw produtoErr;
+        const { data: updated, error: estoqueErr } = await client
+          .from("produtos")
+          .update({ estoque_atual: Math.max(0, Number(produto.estoque_atual || 0) - quantidade) })
+          .eq("empresa_id", empresaId)
+          .eq("id", item.id)
+          .gte("estoque_atual", quantidade)
+          .select("id");
+        if (estoqueErr) throw estoqueErr;
+        if (!updated?.length) throw new Error(`Estoque insuficiente para ${item.name || item.id}.`);
+      }
 
       const { error: movErr } = await client.from("estoque_movimentacoes").insert({
         empresa_id: empresaId,
@@ -1388,6 +1598,21 @@
         data_pagamento: new Date().toISOString()
       });
       if (finErr) throw finErr;
+
+      // M28: a comissao da OS passa a "paga" junto com o recebimento —
+      // antes ela continuava pendente no banco mesmo com a OS paga.
+      // Nao-fatal: uma falha aqui nao desfaz o recebimento.
+      try {
+        const { error: commErr } = await client
+          .from("comissoes")
+          .update({ pago: true, data_pagamento: new Date().toISOString(), forma_pagamento: orderObj.paymentMethod || "Pix" })
+          .eq("empresa_id", empresaId)
+          .eq("os_id", osRow.id)
+          .eq("pago", false);
+        if (commErr) console.error("[BOAMEC] Erro ao marcar comissao como paga:", commErr);
+      } catch (commErr) {
+        console.error("[BOAMEC] Erro ao marcar comissao como paga:", commErr);
+      }
       return true;
 
     } catch (err) {
@@ -1397,16 +1622,29 @@
   }
 
   // A13: devolve true/false em vez de engolir o erro.
-  async function syncPayPayable(payableId) {
+  // M3: persiste forma_pagamento e data_pagamento (antes so status e
+  // data_pagamento, sem a forma); M5: filtro por empresa e guarda
+  // anti-duplicata (so paga conta ainda pendente).
+  async function syncPayPayable(payableId, formaPagamento) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
     try {
-      const { error } = await client
+      const { data, error } = await client
         .from("financeiro_movimentacoes")
         .update({
           status: "pago",
+          forma_pagamento: formaPagamento || "Pix",
           data_pagamento: new Date().toISOString()
         })
-        .eq("id", payableId);
+        .eq("empresa_id", empresaId)
+        .eq("id", payableId)
+        .eq("status", "pendente")
+        .select("id");
       if (error) throw error;
+      if (!data?.length) {
+        console.warn("[BOAMEC] Conta ja paga ou nao encontrada para pagamento:", payableId);
+        return false;
+      }
       return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao pagar conta no Supabase:", err);
@@ -1439,17 +1677,27 @@
   }
 
   // A13: devolve true/false em vez de engolir o erro.
-  async function syncPayCommissions(ids) {
+  // M3: persiste forma_pagamento e data_pagamento (antes so pago e
+  // data_pagamento); M5: filtro por empresa e so paga comissao ainda
+  // pendente (uma ja paga nao e reescrita).
+  async function syncPayCommissions(ids, formaPagamento) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
     try {
       for (const commId of ids) {
-        const { error } = await client
+        const { data, error } = await client
           .from("comissoes")
           .update({
             pago: true,
+            forma_pagamento: formaPagamento || "Pix",
             data_pagamento: new Date().toISOString()
           })
-          .eq("id", commId);
+          .eq("empresa_id", empresaId)
+          .eq("id", commId)
+          .eq("pago", false)
+          .select("id");
         if (error) throw error;
+        if (!data?.length) console.info("[BOAMEC] Comissao ja paga ou nao encontrada, ignorada:", commId);
       }
       return true;
     } catch (err) {
@@ -1458,22 +1706,172 @@
     }
   }
 
+  // M6: envia todos os campos da empresa (antes so 4) e devolve
+  // true/false para o chamador avisar quando ficar so local.
   async function syncSaveCompany(companyObj) {
     const empresaId = getEmpresaId();
-    if (!empresaId) return;
+    if (!empresaId) return false;
 
     try {
-      await client
+      const { error } = await client
         .from("empresas")
         .update({
-          razao_social: companyObj.legalName,
-          nome_fantasia: companyObj.tradeName,
-          telefone: companyObj.phone,
-          endereco: companyObj.address
+          razao_social: companyObj.legalName || "",
+          nome_fantasia: companyObj.tradeName || "",
+          telefone: companyObj.phone || "",
+          endereco: companyObj.address || "",
+          cidade: companyObj.city || "",
+          estado: companyObj.state || "",
+          cep: companyObj.zip || ""
         })
         .eq("id", empresaId);
+      if (error) throw error;
+      return true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao atualizar empresa no Supabase:", err);
+      return false;
+    }
+  }
+
+  // M6: usuario e marca agora sincronizam — nao foi inventada nenhuma
+  // tabela: a marca vive na empresa (nome_fantasia, logo_url,
+  // cor_primaria) e o usuario na tabela usuarios. syncSaveUser so
+  // atualiza perfis que ja existem no Supabase (id UUID): usuarios
+  // locais (u...) nao tem conta no Auth e nao podem ser criados pelo
+  // cliente — nesses casos devolve "local-only" e app.js avisa. A senha
+  // local nunca e enviada.
+  async function syncSaveUser(userObj) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    if (!UUID_PATTERN.test(String(userObj.id || ""))) return "local-only";
+    try {
+      const patch = {
+        nome: userObj.name || "",
+        permissoes: userObj.permissions?.length ? userObj.permissions : ["inicio"]
+      };
+      const allowedRoles = ["Administrador", "Gerente", "Mecanico", "Financeiro", "Atendente"];
+      if (allowedRoles.includes(userObj.role)) patch.cargo = userObj.role;
+      const { error } = await client
+        .from("usuarios")
+        .update(patch)
+        .eq("empresa_id", empresaId)
+        .eq("id", userObj.id);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao salvar usuario no Supabase:", err);
+      return false;
+    }
+  }
+
+  async function syncSaveBrand(brandObj) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      const patch = {
+        nome_fantasia: brandObj.name || "BOAMEC",
+        cor_primaria: brandObj.primary || "#5368e8"
+      };
+      if (brandObj.logo) patch.logo_url = brandObj.logo;
+      const { error } = await client
+        .from("empresas")
+        .update(patch)
+        .eq("id", empresaId);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao salvar marca no Supabase:", err);
+      return false;
+    }
+  }
+
+  /* ─────────────────────────────────────────────
+     9b. Exclusoes e cancelamentos (M12)
+  ───────────────────────────────────────────── */
+  // Ids locais (u..., m..., a..., codigos) nunca chegaram ao banco:
+  // devolvem true (nada a apagar remotamente). Quando ha id UUID, o
+  // delete e filtrado por empresa_id; quando nao ha, usa o identificador
+  // natural (nome/codigo) dentro da empresa.
+  async function syncDeleteClient(clientRef) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      let q = client.from("clientes").delete().eq("empresa_id", empresaId);
+      q = UUID_PATTERN.test(String(clientRef || "")) ? q.eq("id", clientRef) : q.eq("nome", clientRef);
+      const { error } = await q;
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao excluir cliente no Supabase:", err);
+      return false;
+    }
+  }
+
+  async function syncDeleteVehicle(vehicleRef) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      let q = client.from("veiculos").delete().eq("empresa_id", empresaId);
+      q = UUID_PATTERN.test(String(vehicleRef?.id || "")) ? q.eq("id", vehicleRef.id) : q.eq("placa", String(vehicleRef?.plate || "").trim().toUpperCase());
+      const { error } = await q;
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao excluir veiculo no Supabase:", err);
+      return false;
+    }
+  }
+
+  async function syncDeleteMechanic(mechanicRef) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      let q = client.from("mecanicos").delete().eq("empresa_id", empresaId);
+      q = UUID_PATTERN.test(String(mechanicRef || "")) ? q.eq("id", mechanicRef) : q.eq("nome", mechanicRef);
+      const { error } = await q;
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao excluir mecanico no Supabase:", err);
+      return false;
+    }
+  }
+
+  async function syncDeleteProduct(productRef) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      let q = client.from("produtos").delete().eq("empresa_id", empresaId);
+      q = UUID_PATTERN.test(String(productRef?.id || "")) ? q.eq("id", productRef.id) : q.eq("codigo", String(productRef?.code || ""));
+      const { error } = await q;
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao excluir produto no Supabase:", err);
+      return false;
+    }
+  }
+
+  // Cancelar OS = status "Cancelada" (valor valido do enum os_status).
+  // OS paga nao e cancelada (o chamador barra antes). Se a OS nunca foi
+  // sincronizada, o update nao acha linha e nao ha nada a desfazer.
+  async function syncCancelOrder(orderObj) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    try {
+      const num = Number(orderObj.id);
+      if (!Number.isFinite(num)) return true;
+      const { error } = await client
+        .from("ordens_servico")
+        .update({ status: "Cancelada" })
+        .eq("empresa_id", empresaId)
+        .eq("numero", num)
+        .eq("pago", false);
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro ao cancelar OS no Supabase:", err);
+      return false;
     }
   }
 
@@ -1482,7 +1880,10 @@
   ───────────────────────────────────────────── */
   let _sessionInitialized = false;
 
-  client.auth.onAuthStateChange(async (event, session) => {
+  // M19: o listener vive numa funcao para poder ser religado quando o
+  // cliente Supabase e recriado (mudanca de "Manter conectado").
+  function attachAuthListener(authClient) {
+  authClient.auth.onAuthStateChange(async (event, session) => {
     console.info("[BOAMEC] Auth state change:", event, session?.user?.email || "sem usuario");
 
     if (event === "SIGNED_OUT") {
@@ -1493,8 +1894,13 @@
       window.BOAMEC_BACKEND.subscription = null;
       // C9: sessao encerrada em outra aba nao pode deixar os dados da
       // empresa visiveis: limpa o estado local e volta para o login.
+      // M21: remove a sessao local (clearLocalAppState) e mostra o login.
+      // M20: preserva uma mensagem de bloqueio pendente (ex.: assinatura
+      // expirada) em vez de apaga-la com a tela de login vazia.
+      const pendingMsg = _pendingLoginMessage;
+      _pendingLoginMessage = "";
       clearLocalAppState();
-      callShowLogin();
+      callShowLogin(pendingMsg || "Sessão encerrada com segurança.");
       return;
     }
 
@@ -1506,17 +1912,22 @@
 
       window.BOAMEC_BACKEND.user = session.user;
 
-      const { profile, company, subscription } = await fetchProfileAndCompany(session.user.id);
+      const { profile, company, subscription, error } = await fetchProfileAndCompany(session.user.id);
 
       cleanAuthUrl();
+
+      // M9: erro de empresa/assinatura e mostrado, nao ignorado.
+      if (error) {
+        callShowLogin(error);
+        return;
+      }
 
       if (!profile) {
         showOnboarding();
         return;
       }
 
-      if (!checkSubscriptionBlock(subscription)) {
-        await client.auth.signOut();
+      if (!(await checkSubscriptionBlock(subscription))) {
         return;
       }
 
@@ -1525,6 +1936,8 @@
       callSetScreen("home");
     }
   });
+  }
+  attachAuthListener(client);
 
   /* ─────────────────────────────────────────────
      11. Processamento de retorno OAuth
@@ -1571,7 +1984,14 @@
 
     console.info("[BOAMEC] Sessão OAuth obtida para:", user.email);
 
-    const { profile, company, subscription } = await fetchProfileAndCompany(user.id);
+    const { profile, company, subscription, error } = await fetchProfileAndCompany(user.id);
+
+    // M9: erro de empresa/assinatura e mostrado, nao ignorado.
+    if (error) {
+      _sessionInitialized = false;
+      callShowLogin(error);
+      return;
+    }
 
     if (!profile) {
       console.info("[BOAMEC] Usuário novo - exibindo onboarding.");
@@ -1579,8 +1999,7 @@
       return;
     }
 
-    if (!checkSubscriptionBlock(subscription)) {
-      await client.auth.signOut();
+    if (!(await checkSubscriptionBlock(subscription))) {
       return;
     }
 

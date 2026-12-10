@@ -15,6 +15,8 @@
     isEditingDiscount: false,
     discountType: "amount",
     paymentMethod: "PIX",
+    // M17: valor recebido em dinheiro (para calcular o troco).
+    receivedAmount: 0,
     customerLabel: "Venda Balcão / Consumidor Final",
     activeOrder: null,
     salesHistory: [],
@@ -40,6 +42,18 @@
 
   const $pdv = (selector, root = document) => root.querySelector(selector);
   const $$pdv = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+  // M24: escape de dados do usuario antes de interpolar em innerHTML
+  // (nomes de produto/cliente, observacoes e operador vao para o HTML).
+  function escHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[c]);
+  }
 
   function formatMoney(value) {
     const num = Number(value) || 0;
@@ -122,14 +136,12 @@
     return window.state || {};
   }
 
+  // M25: o host real e <main class="main-area"> — os demais seletores
+  // nao existem no app e so mascaravam a busca.
   function findMainWorkspaceHost() {
     const candidates = [
-      $pdv("main .content"),
-      $pdv("main"),
-      $pdv(".main-content"),
-      $pdv(".app-main"),
-      $pdv("#app-main"),
-      $pdv("#content")
+      $pdv("main.main-area"),
+      $pdv("main")
     ];
 
     for (const el of candidates) {
@@ -176,6 +188,9 @@
     // (fase de bolha) e prevalece sobre este retorno para home.
     const wasActive = pdvState.isPdvActive;
     pdvState.isPdvActive = false;
+    // M18: sair do PDV persiste o carrinho em vez de descarta-lo — a
+    // venda em curso volta ao reabrir (ou apos um refresh).
+    savePersistedPdv();
     closeModal();
     const container = $pdv("#screen-pdv");
     if (container) {
@@ -218,15 +233,19 @@
     renderPdvScreen(container);
   }
 
+  // M25: operador vem do perfil do backend ou do nome exibido na
+  // sidebar ([data-current-user-name]); o seletor .sidebar-user-name
+  // nao existe e "Ederson Oliveira" era um fixo errado.
   function getOperatorInfo() {
-    const st = getAppState();
-    const user = st.currentUser || st.user || st.session?.user || {};
+    const backendUser = window.BOAMEC_BACKEND?.profile || {};
+    const appUser =
+      (typeof window.currentUser === "function" ? window.currentUser() : null) || {};
     const name =
-      user.nome ||
-      user.name ||
-      $pdv(".sidebar-user-name")?.textContent?.trim() ||
-      "Ederson Oliveira";
-    const role = user.cargo || user.role || user.perfil || "Operador";
+      backendUser.nome ||
+      $pdv("[data-current-user-name]")?.textContent?.trim() ||
+      appUser.name ||
+      "Operador";
+    const role = backendUser.cargo || appUser.role || "Operador";
     const initials =
       name
         .split(/\s+/)
@@ -280,7 +299,10 @@
   }
 
   function getProductsList() {
-    const sources = [getAppState(), window.state, getProductsFromStorage()];
+    // M8: o remoto prevalece sobre o local por id/codigo — as fontes
+    // entram em ordem e a ultima escrita no Map vence (antes o remoto
+    // so era usado quando nao havia nenhum produto local).
+    const sources = [getAppState(), window.state, getProductsFromStorage(), pdvState.remoteProducts];
     const products = sources.flatMap((source) =>
       Array.isArray(source) ? source : collectProductArrays(source)
     );
@@ -290,17 +312,23 @@
       if (!product || typeof product !== "object") continue;
       if (product.status && String(product.status).toLowerCase() === "inativo") continue;
 
+      // M26: merge por codigo quando houver (remoto e local do mesmo
+      // produto tem ids diferentes, mas o mesmo codigo) — o remoto
+      // entra por ultimo nas fontes e prevalece; sem codigo, usa o id.
+      const code = product.code ?? product.codigo ?? product.sku ?? "";
       const id =
         product.id ??
         product.uuid ??
-        product.code ??
-        product.codigo ??
-        product.sku ??
         product.name ??
         product.nome;
+      const key = code
+        ? `code:${String(code)}`
+        : id !== undefined && id !== null
+          ? `id:${String(id)}`
+          : null;
 
-      if (id !== undefined && id !== null) {
-        uniqueProducts.set(String(id), product);
+      if (key) {
+        uniqueProducts.set(key, product);
       }
     }
 
@@ -309,18 +337,23 @@
 
   async function fetchProductsFromSupabaseIfNeeded(force = false) {
     const current = getProductsList();
-    if (!force && current.length > 0) return current;
+    // M8: busca o remoto mesmo havendo produtos locais (ate ele ser
+    // carregado uma vez), para o merge com prevalencia remota valer.
+    if (!force && pdvState.remoteProducts.length > 0) return current;
 
-    const sb =
-      window.BOAMEC_BACKEND?.client ||
-      window.supabaseClient ||
-      window.sb ||
-      (window.supabase && typeof window.supabase.from === "function" ? window.supabase : null);
+    // M26: a busca usa o cliente do backend (BOAMEC_BACKEND.client) —
+    // window.supabaseClient/window.sb nao existem e window.supabase e a
+    // biblioteca, sem .from; sem backend ativo nao ha busca remota.
+    const sb = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND.client : null;
 
     if (!sb || typeof sb.from !== "function") return current;
 
     try {
-      const { data, error } = await sb.from("produtos").select("*").limit(200);
+      const empresaId =
+        window.BOAMEC_BACKEND?.company?.id || window.BOAMEC_BACKEND?.profile?.empresa_id;
+      let query = sb.from("produtos").select("*");
+      if (empresaId) query = query.eq("empresa_id", empresaId);
+      const { data, error } = await query.limit(200);
       if (!error && Array.isArray(data) && data.length > 0) {
         pdvState.remoteProducts = data;
         return data;
@@ -394,6 +427,37 @@
         // A10/A12: restaura a sequencia do PDV e os fechamentos de caixa.
         if (typeof parsed.pdvSequence === "number") pdvState.pdvSequence = parsed.pdvSequence;
         if (Array.isArray(parsed.closings)) pdvState.closings = parsed.closings;
+        // M18: carrinho, desconto, pagamento e OS resgatada sobrevivem
+        // ao refresh (antes so caixa, vendas e fechamentos persistiam).
+        if (Array.isArray(parsed.cart)) {
+          pdvState.cart = parsed.cart;
+          // Religa cada item ao produto vivo do cadastro (o restaurado
+          // e uma copia solta); sem isso a baixa de estoque em
+          // finalizeSale nao alcancaria o produto.
+          pdvState.cart.forEach((item) => {
+            const live = getProductsList().find(
+              (p) => String(getProductId(p)) === String(item.id)
+            );
+            if (live) item.rawProduct = live;
+          });
+        }
+        if (typeof parsed.discount === "number") {
+          pdvState.discount = parsed.discount;
+          pdvState.discountDraft = String(parsed.discount);
+        }
+        if (parsed.discountType === "amount" || parsed.discountType === "percent") {
+          pdvState.discountType = parsed.discountType;
+        }
+        if (typeof parsed.paymentMethod === "string" && parsed.paymentMethod) {
+          pdvState.paymentMethod = parsed.paymentMethod;
+        }
+        if (typeof parsed.receivedAmount === "number") pdvState.receivedAmount = parsed.receivedAmount;
+        if (parsed.activeOrder && typeof parsed.activeOrder === "object") {
+          pdvState.activeOrder = parsed.activeOrder;
+        }
+        if (typeof parsed.customerLabel === "string" && parsed.customerLabel) {
+          pdvState.customerLabel = parsed.customerLabel;
+        }
       }
     } catch (err) {
       console.warn("Falha ao ler estado local do PDV:", err);
@@ -439,7 +503,15 @@
           lastClosingBalance: pdvState.lastClosingBalance,
           salesHistory: pdvState.salesHistory.slice(0, 100),
           pdvSequence: pdvState.pdvSequence,
-          closings: (pdvState.closings || []).slice(0, 50)
+          closings: (pdvState.closings || []).slice(0, 50),
+          // M18: o estado da venda em curso persiste junto com o caixa.
+          cart: pdvState.cart,
+          discount: pdvState.discount,
+          discountType: pdvState.discountType,
+          paymentMethod: pdvState.paymentMethod,
+          receivedAmount: pdvState.receivedAmount,
+          activeOrder: pdvState.activeOrder,
+          customerLabel: pdvState.customerLabel
         })
       );
     } catch (err) {
@@ -490,10 +562,16 @@
     }
 
     const expectedCash = initial + salesCash + supplies - withdrawals - changeReturned;
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const todaySales = pdvState.salesHistory.filter((s) =>
-      String(s.createdAt || "").startsWith(todayStr)
-    );
+    // M15: "vendas no dia" usa a data local, nao UTC — compara os
+    // componentes locais da data de cada venda.
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const localDay = (iso) => {
+      const d = new Date(iso || 0);
+      if (Number.isNaN(d.getTime())) return "";
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const todaySales = pdvState.salesHistory.filter((s) => localDay(s.createdAt) === todayStr);
     const todayCount = todaySales.length;
     const todayRevenue = todaySales.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
     const avgTicket = todayCount > 0 ? todayRevenue / todayCount : 0;
@@ -647,6 +725,12 @@
     const name = getProductName(prod);
     const code = getProductCode(prod);
     const price = getProductPrice(prod);
+    // M30: produto sem preco valido nao entra no carrinho (antes era
+    // possivel vender item de R$ 0,00).
+    if (!(price > 0)) {
+      notify(`Produto ${name} sem preço válido; confira o cadastro antes de vender.`, "warning");
+      return false;
+    }
     const stock = getProductStock(prod);
 
     // A11: nao permite vender mais do que existe em estoque. stock null
@@ -673,6 +757,8 @@
     }
 
     notify(`Adicionado: ${qty}x ${name}`, "success");
+    // M18: o carrinho persiste a cada adicao (refresh nao perde a venda).
+    savePersistedPdv();
     return true;
   }
 
@@ -690,6 +776,8 @@
       }
       item.qty = nextQty;
     }
+    // M18: quantidade do carrinho persiste a cada ajuste.
+    savePersistedPdv();
   }
 
   function buildReceiptHtml(sale) {
@@ -697,7 +785,7 @@
       .map(
         (it) => `
           <tr>
-            <td style="padding:4px 0;border-bottom:1px solid #e2e8f0;">${it.name} (${it.qty}x)</td>
+            <td style="padding:4px 0;border-bottom:1px solid #e2e8f0;">${escHtml(it.name)} (${it.qty}x)</td>
             <td style="padding:4px 0;border-bottom:1px solid #e2e8f0;text-align:right;">${formatMoney(it.qty * it.price)}</td>
           </tr>
         `
@@ -714,8 +802,8 @@
           <div style="font-size:12px;color:#64748b;text-align:right;">${formatDateTime(sale.createdAt)}</div>
         </div>
         <div style="font-size:13px;margin-bottom:10px;">
-          <strong>Cliente:</strong> ${sale.customer || "Venda Balcão / Consumidor Final"}<br/>
-          <strong>Pagamento:</strong> ${sale.paymentMethod}
+          <strong>Cliente:</strong> ${escHtml(sale.customer || "Venda Balcão / Consumidor Final")}<br/>
+          <strong>Pagamento:</strong> ${escHtml(sale.paymentMethod)}
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;">
           <thead>
@@ -729,6 +817,8 @@
         <div style="font-size:13px;line-height:1.6;">
           <div>Subtotal: <strong>${formatMoney(sale.subtotal)}</strong></div>
           <div>Desconto: <strong>-${formatMoney(sale.discountValue)}</strong></div>
+          ${sale.receivedAmount ? `<div>Valor recebido: <strong>${formatMoney(sale.receivedAmount)}</strong></div>` : ""}
+          ${sale.change ? `<div>Troco: <strong>${formatMoney(sale.change)}</strong></div>` : ""}
           <div style="font-size:16px;margin-top:4px;">Total pago: <strong>${formatMoney(sale.total)}</strong></div>
         </div>
       </div>
@@ -749,7 +839,7 @@
           <div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div>
               <div style="font-weight:700;font-size:15px;">Venda ${saleRecord.code} finalizada com sucesso</div>
-              <div style="font-size:12px;">Pagamento: <strong>${saleRecord.paymentMethod}</strong> • Cliente: ${saleRecord.customer}</div>
+              <div style="font-size:12px;">Pagamento: <strong>${escHtml(saleRecord.paymentMethod)}</strong> • Cliente: ${escHtml(saleRecord.customer)}</div>
             </div>
             <div style="font-size:18px;font-weight:800;">${formatMoney(saleRecord.total)}</div>
           </div>
@@ -788,7 +878,9 @@
     pdvState.searchQuery = "";
     pdvState.quantity = 1;
     pdvState.activeOrder = null;
+    pdvState.receivedAmount = 0;
     pdvState.customerLabel = "Venda Balcão / Consumidor Final";
+    savePersistedPdv();
     closeModal();
     if (pdvState.isPdvActive) renderPdvScreen();
     await openQuickSaleModal();
@@ -850,6 +942,7 @@
       const code = activeOrder.codigo || activeOrder.numero || activeOrder.id;
       await settleRescuedOrder(activeOrder);
       pdvState.activeOrder = null;
+      pdvState.receivedAmount = 0;
       pdvState.customerLabel = "Venda Balcão / Consumidor Final";
       savePersistedPdv();
       if (pdvState.isPdvActive) renderPdvScreen();
@@ -867,6 +960,22 @@
     }
 
     const totals = getCartTotals();
+    // M30: venda de R$ 0,00 nao finaliza (desconto zerando o total ou
+    // itens sem preco).
+    if (!(totals.total > 0)) {
+      notify("A venda precisa ter um valor total maior que zero.", "warning");
+      return;
+    }
+    // M17: troco — so para pagamento em dinheiro. Valor recebido menor
+    // que o total aborta a venda; o troco vira movimento "change".
+    const isCashPayment = ["DINHEIRO", "Dinheiro"].includes(pdvState.paymentMethod);
+    const receivedAmount = isCashPayment ? Number(pdvState.receivedAmount) || 0 : 0;
+    if (isCashPayment && receivedAmount > 0 && receivedAmount < totals.total) {
+      notify(`Valor recebido (${formatMoney(receivedAmount)}) menor que o total (${formatMoney(totals.total)}).`, "warning");
+      return;
+    }
+    const changeAmount =
+      isCashPayment && receivedAmount > 0 ? Math.max(0, receivedAmount - totals.total) : 0;
     pdvState.discount = totals.rawDiscount;
     pdvState.discountDraft = String(totals.rawDiscount);
     pdvState.isEditingDiscount = false;
@@ -890,6 +999,9 @@
       discountValue: totals.discountValue,
       discount: totals.discountValue,
       total: totals.total,
+      // M17: valor recebido e troco (so para dinheiro; null/0 nos demais).
+      receivedAmount: receivedAmount || null,
+      change: changeAmount,
       // A10: campo do modelo de OS — sem ele, Financeiro e Relatorios
       // mostravam R$ 0,00 e a Home mostrava "OS NaN" para vendas do PDV.
       value: totals.total,
@@ -951,6 +1063,34 @@
       });
     }
 
+    // M17: registra o troco como movimento "change" (o resumo do caixa
+    // ja o desconta do saldo esperado) e sincroniza como saida de troco;
+    // a falha no sync do troco nao desfaz a venda, apenas avisa.
+    if (changeAmount > 0 && pdvState.cashSession) {
+      pdvState.cashSession.movements.push({
+        id: `CHANGE-${saleCode}`,
+        type: "change",
+        amount: changeAmount,
+        paymentMethod: "DINHEIRO",
+        notes: `${saleCode} — troco`,
+        createdAt: saleRecord.createdAt
+      });
+      if (backend && typeof backend.syncSaveFinanceMovement === "function") {
+        try {
+          await backend.syncSaveFinanceMovement({
+            caixa_codigo: pdvState.cashSession.id,
+            tipo: "saida",
+            subtipo: "troco",
+            valor: changeAmount,
+            observacao: `Troco ${saleCode}`
+          });
+        } catch (err) {
+          console.warn("Falha ao sincronizar troco no servidor:", err);
+          notify("Troco registrado no caixa, mas nao sincronizado com o servidor.", "warning");
+        }
+      }
+    }
+
     const st = getAppState();
     if (Array.isArray(st.orders)) {
       st.orders.unshift(saleRecord);
@@ -967,6 +1107,7 @@
     pdvState.discount = 0;
     pdvState.discountDraft = "0";
     pdvState.activeOrder = null;
+    pdvState.receivedAmount = 0;
     pdvState.customerLabel = "Venda Balcão / Consumidor Final";
 
     savePersistedPdv();
@@ -1137,7 +1278,7 @@
           .map(
             (m) => `
               <tr>
-                <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${m.method}</td>
+                <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${escHtml(m.method)}</td>
                 <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:center;">${m.count}</td>
                 <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:right;">${formatMoney(m.total)}</td>
                 <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:right;">R$ 0,00</td>
@@ -1153,8 +1294,8 @@
             (mv) => `
               <tr>
                 <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${formatDateTime(mv.createdAt)}</td>
-                <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${mv.type}</td>
-                <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${mv.notes || "-"}</td>
+                <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${escHtml(mv.type)}</td>
+                <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;">${escHtml(mv.notes || "-")}</td>
                 <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:right;">${formatMoney(mv.amount)}</td>
               </tr>
             `
@@ -1167,7 +1308,7 @@
         <div style="margin-bottom:14px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">
           <div style="font-size:18px;font-weight:700;">Fechamento de Caixa #${closedSession.id.replace(/^CX-/, "")}</div>
           <div style="font-size:12px;color:#64748b;">
-            Operador: ${op.name} • Abertura: ${formatDateTime(closedSession.openedAt)} • Fechamento: ${formatDateTime(closedSession.closedAt)}
+            Operador: ${escHtml(op.name)} • Abertura: ${formatDateTime(closedSession.openedAt)} • Fechamento: ${formatDateTime(closedSession.closedAt)}
           </div>
         </div>
         <div style="font-weight:700;font-size:11px;letter-spacing:0.05em;color:#64748b;margin-bottom:8px;">SALDO</div>
@@ -1275,8 +1416,8 @@
               return `
                 <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div>
-                    <div style="font-weight:600;font-size:14px;color:#0f172a;">${getProductName(p)}</div>
-                    <div style="font-size:12px;color:#64748b;">${codeLabel}${stockLabel}</div>
+                    <div style="font-weight:600;font-size:14px;color:#0f172a;">${escHtml(getProductName(p))}</div>
+                    <div style="font-size:12px;color:#64748b;">${escHtml(codeLabel)}${stockLabel}</div>
                   </div>
                   <div style="text-align:right;flex-shrink:0;">
                     <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:4px;">${formatMoney(getProductPrice(p))}</div>
@@ -1286,7 +1427,7 @@
               `;
             })
             .join("")
-        : `<div style="padding:20px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:10px;">Nenhum produto encontrado para "${pdvState.searchQuery}".</div>`;
+        : `<div style="padding:20px;text-align:center;color:#64748b;border:1px dashed #cbd5e1;border-radius:10px;">Nenhum produto encontrado para "${escHtml(pdvState.searchQuery)}".</div>`;
     }
 
     if (cartBox) {
@@ -1296,7 +1437,7 @@
               (item, i) => `
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #e2e8f0;gap:8px;">
                   <div>
-                    <div style="font-weight:600;font-size:13px;color:#0f172a;">${item.name}</div>
+                    <div style="font-weight:600;font-size:13px;color:#0f172a;">${escHtml(item.name)}</div>
                     <div style="font-size:12px;color:#64748b;">${item.qty}x ${formatMoney(item.price)} = <strong>${formatMoney(item.qty * item.price)}</strong></div>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;">
@@ -1313,6 +1454,8 @@
 
     if (totalsBox) {
       const totals = getCartTotals();
+      const isCash = pdvState.paymentMethod === "DINHEIRO" || pdvState.paymentMethod === "Dinheiro";
+      const received = Number(pdvState.receivedAmount) || 0;
       totalsBox.innerHTML = `
         <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
           <span>Subtotal</span><strong>${formatMoney(totals.subtotal)}</strong>
@@ -1320,10 +1463,26 @@
         <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;">
           <span>Desconto</span><strong>-${formatMoney(totals.discountValue)}</strong>
         </div>
+        ${isCash ? `
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+          <span>Valor recebido</span><strong>${formatMoney(received)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;">
+          <span>Troco</span><strong>${formatMoney(Math.max(0, received - totals.total))}</strong>
+        </div>` : ""}
         <div style="display:flex;justify-content:space-between;font-size:16px;margin-bottom:10px;">
           <span>Total a pagar</span><strong>${formatMoney(totals.total)}</strong>
         </div>
       `;
+    }
+
+    // M17: o campo "Valor recebido" so aparece para dinheiro.
+    const cashBox = $pdv("#pdv-modal-cash-box", backdrop);
+    if (cashBox) {
+      cashBox.style.display =
+        pdvState.paymentMethod === "DINHEIRO" || pdvState.paymentMethod === "Dinheiro"
+          ? ""
+          : "none";
     }
 
     if (discountInput && !pdvState.isEditingDiscount) {
@@ -1376,7 +1535,7 @@
               <div id="pdv-quick-cart-items" style="max-height:170px;overflow:auto;margin-bottom:10px;"></div>
               <div style="margin-bottom:8px;">
                 <label style="display:block;font-size:12px;color:#64748b;margin-bottom:4px;">Cliente (opcional)</label>
-                <input id="pdv-modal-customer" type="text" value="${pdvState.customerLabel}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;background:#fff;" />
+                <input id="pdv-modal-customer" type="text" value="${escHtml(pdvState.customerLabel)}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;background:#fff;" />
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                 <div>
@@ -1399,6 +1558,11 @@
                   <option value="CARTAO_CREDITO" ${pdvState.paymentMethod === "CARTAO_CREDITO" ? "selected" : ""}>Cartão de Crédito</option>
                   <option value="CARTAO_DEBITO" ${pdvState.paymentMethod === "CARTAO_DEBITO" ? "selected" : ""}>Cartão de Débito</option>
                 </select>
+              </div>
+              <div id="pdv-modal-cash-box" style="margin-bottom:10px;${pdvState.paymentMethod === "DINHEIRO" || pdvState.paymentMethod === "Dinheiro" ? "" : "display:none;"}">
+                <label style="display:block;font-size:12px;color:#64748b;margin-bottom:4px;">Valor recebido (dinheiro)</label>
+                <input id="pdv-modal-received" type="text" inputmode="decimal" autocomplete="off" value="${formatNumberInput(pdvState.receivedAmount || 0)}" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;background:#fff;" />
+                <div style="font-size:12px;color:#64748b;margin-top:4px;">O troco aparece no resumo abaixo e no comprovante.</div>
               </div>
             </div>
             <div>
@@ -1458,6 +1622,7 @@
     });
     $pdv("#pdv-modal-customer", backdrop)?.addEventListener("input", (e) => {
       pdvState.customerLabel = e.target.value;
+      savePersistedPdv();
     });
 
     discountInput?.addEventListener("focus", () => {
@@ -1467,6 +1632,7 @@
       pdvState.isEditingDiscount = true;
       pdvState.discountDraft = e.target.value;
       pdvState.discount = parseMoneyInput(e.target.value);
+      savePersistedPdv();
       renderQuickSaleDynamicSections(false, true);
     });
     discountInput?.addEventListener("blur", (e) => {
@@ -1490,10 +1656,19 @@
 
     $pdv("#pdv-modal-discount-type", backdrop)?.addEventListener("change", (e) => {
       pdvState.discountType = e.target.value;
+      savePersistedPdv();
       renderQuickSaleDynamicSections(false, false);
     });
     $pdv("#pdv-modal-payment", backdrop)?.addEventListener("change", (e) => {
       pdvState.paymentMethod = e.target.value;
+      savePersistedPdv();
+      renderQuickSaleDynamicSections(false, false);
+    });
+    // M17: valor recebido em dinheiro — recalcula o troco no resumo.
+    $pdv("#pdv-modal-received", backdrop)?.addEventListener("input", (e) => {
+      pdvState.receivedAmount = parseMoneyInput(e.target.value);
+      savePersistedPdv();
+      renderQuickSaleDynamicSections(false, false);
     });
 
     $pdv("#pdv-modal-finish-btn", backdrop)?.addEventListener("click", async () => {
@@ -1524,8 +1699,8 @@
               (os, idx) => `
                 <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                   <div>
-                    <div style="font-weight:700;">OS #${os.codigo || os.numero || os.id} — ${os.cliente_nome || os.cliente || "Cliente"}</div>
-                    <div style="font-size:12px;color:#64748b;">Veículo: ${os.veiculo || "-"} • Pendente: ${formatMoney(os.saldo_pendente ?? os.pendente ?? os.total ?? 0)}</div>
+                    <div style="font-weight:700;">OS #${os.codigo || os.numero || os.id} — ${escHtml(os.cliente_nome || os.cliente || "Cliente")}</div>
+                    <div style="font-size:12px;color:#64748b;">Veículo: ${escHtml(os.veiculo || "-")} • Pendente: ${formatMoney(os.saldo_pendente ?? os.pendente ?? os.total ?? 0)}</div>
                   </div>
                   <button type="button" class="pdv-btn pdv-btn-primary" data-pdv-select-os="${idx}" style="padding:6px 12px;font-size:12px;">Resgatar</button>
                 </div>
@@ -1543,6 +1718,8 @@
             if (chosen) {
               pdvState.activeOrder = chosen;
               pdvState.customerLabel = chosen.cliente_nome || chosen.cliente || pdvState.customerLabel;
+              // M18: a OS resgatada persiste junto com o carrinho.
+              savePersistedPdv();
               closeModal();
               if (pdvState.isPdvActive) renderPdvScreen();
               notify(`OS #${chosen.codigo || chosen.numero || chosen.id} colocada em atendimento.`, "success");
@@ -1731,9 +1908,9 @@
             (s) => `
               <tr>
                 <td><strong>${s.code}</strong></td>
-                <td>${s.customer || "Consumidor Final"}</td>
+                <td>${escHtml(s.customer || "Consumidor Final")}</td>
                 <td>${(s.items || []).reduce((acc, i) => acc + (i.qty || 1), 0)}</td>
-                <td>${s.status || "Concluída"}</td>
+                <td>${escHtml(s.status || "Concluída")}</td>
                 <td><strong>${formatMoney(s.total)}</strong></td>
                 <td>${formatDateTime(s.createdAt)}</td>
               </tr>
@@ -1758,9 +1935,9 @@
             (os) => `
               <tr>
                 <td><strong>#${os.codigo || os.numero || os.id}</strong></td>
-                <td>${os.cliente_nome || os.cliente || "-"}</td>
-                <td>${os.veiculo || "-"}</td>
-                <td>${os.status || "Em aberto"}</td>
+                <td>${escHtml(os.cliente_nome || os.cliente || "-")}</td>
+                <td>${escHtml(os.veiculo || "-")}</td>
+                <td>${escHtml(os.status || "Em aberto")}</td>
                 <td><strong>${formatMoney(os.saldo_pendente ?? os.pendente ?? os.total ?? 0)}</strong></td>
                 <td>${formatDateTime(os.updated_at || os.created_at)}</td>
               </tr>
@@ -1789,10 +1966,10 @@
           <div class="pdv-side-card">
             <div class="pdv-side-label">OPERADOR</div>
             <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:36px;height:36px;border-radius:999px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">${op.initials}</div>
+              <div style="width:36px;height:36px;border-radius:999px;background:#eef2ff;color:#4338ca;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">${escHtml(op.initials)}</div>
               <div>
-                <div style="font-weight:700;font-size:13px;color:#0f172a;">${op.name}</div>
-                <div style="font-size:12px;color:#64748b;">${op.role}</div>
+                <div style="font-weight:700;font-size:13px;color:#0f172a;">${escHtml(op.name)}</div>
+                <div style="font-size:12px;color:#64748b;">${escHtml(op.role)}</div>
               </div>
             </div>
           </div>
@@ -1825,7 +2002,7 @@
             ${
               pdvState.activeOrder
                 ? `<div style="font-weight:700;font-size:14px;color:#1e1b4b;">OS #${pdvState.activeOrder.codigo || pdvState.activeOrder.numero || pdvState.activeOrder.id}</div>
-                   <div style="font-size:12px;color:#4338ca;margin-top:4px;">${pdvState.activeOrder.cliente_nome || pdvState.activeOrder.cliente || "Cliente"}</div>`
+                   <div style="font-size:12px;color:#4338ca;margin-top:4px;">${escHtml(pdvState.activeOrder.cliente_nome || pdvState.activeOrder.cliente || "Cliente")}</div>`
                 : `<div style="font-weight:700;font-size:14px;color:#1e1b4b;margin-bottom:4px;">Nenhum pedido resgatado</div>
                    <div style="font-size:12px;color:#4338ca;line-height:1.35;">Resgate uma OS por CPF ou abra uma venda rápida.</div>`
             }

@@ -5,7 +5,7 @@ function openProductsModule() {
   showModal(
     "Módulo",
     "Produtos",
-    `<label class="modal-search"><span data-icon="search"></span><input placeholder="Buscar produto" /></label><div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
+    `<label class="modal-search"><span data-icon="search"></span><input data-modal-search="products" placeholder="Buscar produto" /></label><div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
     `<button class="danger" data-action="new-product" type="button">Novo produto</button>`
   );
 }
@@ -137,7 +137,7 @@ function produtoResumoHtml(produto) {
     ? `<img class="produto-miniatura" src="${escaparHtmlProduto(produto.imageUrl)}" alt="" loading="lazy" />`
     : `<span class="produto-miniatura produto-miniatura--vazia" aria-hidden="true"></span>`;
 
-  return `<div class="module-item">${miniatura}<div><strong>${escaparHtmlProduto(produto.code)} · ${escaparHtmlProduto(produto.name)}</strong><span>Estoque ${produto.stockQty} ${escaparHtmlProduto(produto.unit)} · Venda ${money(produto.price)}</span></div><button data-action="edit-product" data-id="${produto.id}" type="button">Abrir</button></div>`;
+  return `<div class="module-item" data-search="${escaparHtmlProduto(`${produto.code || ""} ${produto.name || ""}`.toLowerCase())}">${miniatura}<div><strong>${escaparHtmlProduto(produto.code)} · ${escaparHtmlProduto(produto.name)}</strong><span>Estoque ${produto.stockQty} ${escaparHtmlProduto(produto.unit)} · Venda ${money(produto.price)}</span></div><div class="module-actions-inline"><button data-action="edit-product" data-id="${produto.id}" type="button">Abrir</button><button class="danger" data-action="delete-product" data-id="${produto.id || produto.code}" type="button">Excluir</button></div></div>`;
 }
 
 function linhaRevisaoHtml(item, indice) {
@@ -334,12 +334,34 @@ async function salvarProdutosCadastro(itens, botao) {
   definirBotaoOcupado(botao, true);
 
   try {
-    const produtos = [];
+    // M27: codigos duplicados no lote somam as quantidades em vez de
+    // perder linhas (o ultimo item com o mesmo codigo sobrescrevia os
+    // anteriores no merge). Itens sem codigo nao se agregam.
+    const agregados = [];
+    const porCodigo = new Map();
     for (const item of itens) {
       const codigo = String(item.codigo ?? "").trim();
-      const anterior = state.products.find((p) => (item.id && p.id === item.id) || (codigo && p.code === codigo));
+      if (!codigo) { agregados.push(item); continue; }
+      const chave = codigo.toLowerCase();
+      const existente = porCodigo.get(chave);
+      if (existente) existente.quantidade = Number(existente.quantidade || 0) + Number(item.quantidade || 0);
+      else { const copia = { ...item, codigo }; porCodigo.set(chave, copia); agregados.push(copia); }
+    }
+    const produtos = [];
+    for (const item of agregados) {
+      let codigo = String(item.codigo ?? "").trim();
+      const porId = item.id ? state.products.find((p) => p.id === item.id) : null;
+      const anterior = porId || state.products.find((p) => (item.id && p.id === item.id) || (codigo && p.code === codigo));
+      // M27: trocar o codigo para um codigo de outro produto nao pode
+      // sobrescreve-lo — mantem o codigo atual do produto e avisa, antes
+      // do sync (o upsert por codigo no servidor faria o mesmo estrago).
+      if (porId && codigo && porId.code !== codigo && state.products.some((p) => p.id !== item.id && p.code === codigo)) {
+        const dono = state.products.find((p) => p.code === codigo && p.id !== item.id);
+        toast(`Codigo ${codigo} ja pertence a ${dono?.name || "outro produto"}; o codigo de ${porId.name} nao foi alterado.`);
+        codigo = porId.code;
+      }
       const imagemUrl = item.arquivo ? await enviarFotoProduto(item.arquivo) : item.imagemUrl || anterior?.imageUrl || "";
-      produtos.push(linhaProdutoParaSalvar(item, imagemUrl));
+      produtos.push(linhaProdutoParaSalvar({ ...item, codigo }, imagemUrl));
     }
 
     const salvos = window.BOAMEC_BACKEND?.enabled
@@ -411,10 +433,32 @@ async function imagemComFundoBranco(arquivo, ladoMaximo) {
   }
 }
 
+// M27: o merge prioriza o id; trocar o codigo de um produto nao pode
+// sobrescrever outro produto que ja usa aquele codigo — nesse caso o
+// codigo antigo e mantido e o usuario e avisado. Ao mesclar por codigo,
+// o id do registro existente e preservado quando o novo nao tem id.
 function mesclarProdutoNoEstado(produto) {
-  const indice = state.products.findIndex((p) => p.id === produto.id || p.code === produto.code);
-  if (indice >= 0) state.products[indice] = produto;
-  else state.products.push(produto);
+  if (produto.id) {
+    const porId = state.products.findIndex((p) => p.id === produto.id);
+    if (porId >= 0) {
+      const conflito = state.products.findIndex((p, i) => i !== porId && p.code === produto.code);
+      if (conflito >= 0) {
+        toast(`Codigo ${produto.code} ja pertence a outro produto; o codigo nao foi alterado.`);
+        produto = { ...produto, code: state.products[porId].code };
+      }
+      state.products[porId] = produto;
+      return;
+    }
+  }
+  if (produto.code) {
+    const porCodigo = state.products.findIndex((p) => p.code === produto.code);
+    if (porCodigo >= 0) {
+      if (!produto.id) produto = { ...produto, id: state.products[porCodigo].id };
+      state.products[porCodigo] = produto;
+      return;
+    }
+  }
+  state.products.push(produto);
 }
 
 function codigoJaCadastrado(codigo, idIgnorado) {

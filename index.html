@@ -367,7 +367,7 @@
                   </label>
                   <label class="field">
                     <span>Valor da mão de obra</span>
-                    <input name="serviceValue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                    <input name="serviceValue" type="text" inputmode="decimal" placeholder="0,00" />
                   </label>
                 </div>
                 <button class="soft-button" data-action="add-service" type="button"><span data-icon="check"></span>Adicionar serviço</button>
@@ -376,11 +376,12 @@
                 <div class="form-grid">
                   <label class="field">
                     <span>Peça utilizada</span>
-                    <input name="partName" type="text" placeholder="Ex: Pastilha de freio" />
+                    <input name="partName" type="text" list="part-product-list" autocomplete="off" placeholder="Ex: Pastilha de freio" />
+                    <datalist id="part-product-list"></datalist>
                   </label>
                   <label class="field">
                     <span>Valor da peça</span>
-                    <input name="partValue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" />
+                    <input name="partValue" type="text" inputmode="decimal" placeholder="0,00" />
                   </label>
                 </div>
                 <button class="soft-button" data-action="add-part" type="button"><span data-icon="check"></span>Adicionar peça</button>
