@@ -867,6 +867,48 @@
     return window.BOAMEC_BACKEND.company?.id || window.BOAMEC_BACKEND.profile?.empresa_id;
   }
 
+  // B11: a chave de status canonica vive em app.js (statusKeyFromStatus);
+  // o fallback local abaixo e identico e so vale se app.js nao a expos.
+  function statusKeyOf(status) {
+    if (typeof window.statusKeyFromStatus === "function") return window.statusKeyFromStatus(status);
+    const s = String(status || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (s.includes("cancel")) return "cancelled";
+    if (s.includes("pag")) return "paid";
+    if (s.includes("concl") || s.includes("finaliz")) return "done";
+    if (s.includes("andamento")) return "progress";
+    if (s.includes("pendente")) return "pending";
+    return "open";
+  }
+
+  // B17: construcao da linha de ordens_servico compartilhada entre
+  // syncSaveOrder (OS do wizard) e syncSavePdvSale (venda de balcao) —
+  // antes cada um montava o insert/upsert com as mesmas colunas. As
+  // datas so vao quando informadas: no upsert da OS do wizard elas nao
+  // existem e nao podem zerar a finalizacao/pagamento ja registrados.
+  function buildOrdemServicoRow(empresaId, f) {
+    const row = {
+      empresa_id: empresaId,
+      numero: f.numero,
+      cliente_nome: f.cliente_nome,
+      telefone: f.telefone || "",
+      veiculo: f.veiculo || "",
+      placa: f.placa || "",
+      cor: f.cor || "",
+      km: f.km != null && f.km !== "" ? Number(f.km) || null : null,
+      relato_cliente: f.relato_cliente || "",
+      status: f.status || "Aberta",
+      valor_mao_obra: Number(f.valor_mao_obra || 0),
+      valor_pecas: Number(f.valor_pecas || 0),
+      valor_desconto: Number(f.valor_desconto || 0),
+      valor_total: Number(f.valor_total || 0),
+      pago: Boolean(f.pago),
+      forma_pagamento: f.forma_pagamento || null
+    };
+    if (f.data_finalizacao) row.data_finalizacao = f.data_finalizacao;
+    if (f.data_pagamento) row.data_pagamento = f.data_pagamento;
+    return row;
+  }
+
   // A3: single-flight — chamadas simultaneas (loadSession +
   // onAuthStateChange + processOAuthCallback) compartilham a mesma carga
   // em vez de disparar 3 cargas concorrentes sobre o mesmo estado.
@@ -946,11 +988,21 @@
           // M2: quantidade e valor unitario passam a ser carregados —
           // antes o load ignorava a quantidade e o save gravava 1.
           // `value` e o total da linha (quantidade * valor_unitario).
+          // B7: o item carregado mantem o mesmo esquema do item salvo
+          // (productId/productCode unicos) — antes o load descartava o
+          // produto e a peca recarregada perdia o vinculo com o cadastro
+          // (a baixa de estoque de M16 so valia no save). Nao ha campos
+          // legados id+partId / code+partCode no codigo para remover; o
+          // produto e UUID do Supabase, nao numerico.
           const mapItem = i => {
             const qty = Number(i.quantidade || 1);
             const unit = Number(i.valor_unitario || 0);
             const lineTotal = Number(i.valor_total);
-            return { name: i.descricao, quantity: qty, unitValue: unit, value: Number.isFinite(lineTotal) ? lineTotal : qty * unit };
+            const productId = i.produto_id || null;
+            const productCode = productId
+              ? (state.products.find(p => String(p.id) === String(productId))?.code || "")
+              : "";
+            return { name: i.descricao, quantity: qty, unitValue: unit, value: Number.isFinite(lineTotal) ? lineTotal : qty * unit, productId, productCode };
           };
           const services = (o.os_itens || [])
             .filter(i => i.tipo === "servico")
@@ -960,12 +1012,24 @@
             .map(mapItem);
 
           const sit = o.status;
-          const normSit = String(sit || "").toLowerCase();
-          const key = normSit.includes("concl") ? "done" : (sit === "Paga" ? "paid" : (sit === "Em andamento" ? "progress" : "open"));
+          // B11: chave derivada pela funcao canonica (app.js), nao mais
+          // pelo mapeamento inline — "Finalizada"/"Cancelada" caiam em
+          // "open" aqui.
+          const key = statusKeyOf(sit);
+          // B10: reconcilia os campos do banco (numero, valor_mao_obra,
+          // valor_pecas, valor_desconto, valor_total) com os campos
+          // canonicos do app (id/numero, subtotal, discount, value).
+          // subtotal = mao de obra + pecas; value cai para
+          // subtotal - desconto quando valor_total nao foi mantido.
+          const subtotal = Number(o.valor_mao_obra || 0) + Number(o.valor_pecas || 0);
+          const discount = Number(o.valor_desconto || 0);
+          const totalValue = Number(o.valor_total || 0);
+          const value = totalValue || Math.max(0, subtotal - discount);
 
           return {
             dbId: o.id,
             id: osIdStr,
+            numero: num,
             client: o.cliente_nome,
             phone: o.telefone || "",
             plate: o.placa || "",
@@ -974,9 +1038,10 @@
             mechanic: o.mecanico_nome || "A definir",
             status: sit,
             statusKey: key,
-            value: Number(o.valor_total || 0),
+            subtotal,
+            value,
             // C7: desconto registrado no recebimento ou no salvamento da OS.
-            discount: Number(o.valor_desconto || 0),
+            discount,
             openedAt: o.data_abertura,
             km: o.km ? String(o.km) : "",
             complaint: o.relato_cliente || "",
@@ -1011,6 +1076,9 @@
         state.commissions = comsData.map(c => ({
           id: c.id,
           mechanic: c.mecanico_nome,
+          // B6: percentual canonico (percent) junto de mechanic/value —
+          // antes o percentual se perdia no load e so existia no banco.
+          percent: Number(c.percentual || 0),
           orderId: c.ordens_servico?.numero ? String(c.ordens_servico.numero).padStart(4, "0") : String(c.os_id),
           osDbId: c.os_id,
           value: Number(c.valor || 0),
@@ -1280,35 +1348,39 @@
     if (!empresaId) return false;
 
     try {
-      const num = Number(orderObj.id);
+      // B10: aceita as duas convencoes de nomes do app — id/numero,
+      // value/total e discount/desconto — e grava as colunas canonicas.
+      const num = Number(orderObj.id ?? orderObj.numero);
+      const discount = Number(orderObj.discount ?? orderObj.desconto ?? 0);
       // M2: total da linha = quantidade * valor unitario (antes somava
       // so o valor unitario e gravava quantidade 1).
       const lineTotal = x => Number(x.quantity || 1) * Number(x.unitValue ?? x.value ?? 0);
       const laborValue = (orderObj.services || []).reduce((s, x) => s + lineTotal(x), 0);
       const partsValue = (orderObj.parts || []).reduce((s, x) => s + lineTotal(x), 0);
+      const totalValue = Number(orderObj.value || orderObj.total || (laborValue + partsValue));
 
-      // Upsert na tabela ordens_servico
+      // Upsert na tabela ordens_servico (linha montada pelo construtor
+      // compartilhado com syncSavePdvSale — B17).
       const { data: osData, error: osErr } = await client
         .from("ordens_servico")
-        .upsert({
-          empresa_id: empresaId,
+        .upsert(buildOrdemServicoRow(empresaId, {
           numero: num,
           cliente_nome: orderObj.client,
           telefone: orderObj.phone || "",
           veiculo: orderObj.vehicle || "",
           placa: orderObj.plate || "",
           cor: orderObj.color || "",
-          km: Number(orderObj.km) || null,
+          km: orderObj.km,
           relato_cliente: orderObj.complaint || "",
           status: orderObj.status || "Aberta",
           valor_mao_obra: laborValue,
           valor_pecas: partsValue,
           // C7: desconto registrado na OS (a coluna existe no banco).
-          valor_desconto: Number(orderObj.discount || 0),
-          valor_total: orderObj.value || (laborValue + partsValue),
+          valor_desconto: discount,
+          valor_total: totalValue,
           pago: Boolean(orderObj.paid),
           forma_pagamento: orderObj.paymentMethod || null
-        }, { onConflict: "empresa_id,numero" })
+        }), { onConflict: "empresa_id,numero" })
         .select("id")
         .single();
 
@@ -1424,10 +1496,11 @@
     const total = Number(venda.total ?? Math.max(0, subtotal - desconto));
     const valorPecas = itens.reduce((s, i) => s + Number(i.price || 0) * Number(i.qty || 0), 0);
 
+    // B17: a OS da venda usa o mesmo construtor de linha de
+    // syncSaveOrder — antes o insert repetia as colunas aqui.
     const { data: osCriada, error: osErr } = await client
       .from("ordens_servico")
-      .insert({
-        empresa_id: empresaId,
+      .insert(buildOrdemServicoRow(empresaId, {
         numero,
         cliente_nome: cliente,
         veiculo: "Venda avulsa (PDV)",
@@ -1440,8 +1513,8 @@
         pago: true,
         forma_pagamento: formaPagamento,
         data_finalizacao: agora,
-        data_pagamento: agora,
-      })
+        data_pagamento: agora
+      }))
       .select("id")
       .single();
     if (osErr) throw osErr;

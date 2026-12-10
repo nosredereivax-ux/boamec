@@ -34,6 +34,10 @@
     isPdvActive: false,
     // A10: sequencia propria do PDV (nao compartilha state.sequence das OS).
     pdvSequence: 0,
+    // B5: sequencia propria dos caixas (CX-0001...), persistida como a do
+    // PDV — antes o codigo do caixa consumia state.sequence (numeracao das
+    // OS) e cada abertura de caixa furava um numero de OS.
+    cashSequence: 0,
     // A12: fechamentos de caixa persistidos (para listar/reimprimir).
     closings: [],
     // A1: id do timeout que agenda showPdvHomeScreen() (cancelavel).
@@ -53,6 +57,29 @@
       '"': "&quot;",
       "'": "&#39;"
     })[c]);
+  }
+
+  // B16: rotulos canonicos de forma de pagamento — os mesmos do modal de
+  // recebimento da OS em app.js ("Pix", "Dinheiro", "Cartao de debito",
+  // "Cartao de credito"). O PDV guarda codigos internamente (PIX,
+  // DINHEIRO, CARTAO_CREDITO, CARTAO_DEBITO); a conversao acontece so na
+  // exibicao e na gravacao da venda, para o banco, o caixa e os
+  // relatorios usarem um unico conjunto de rotulos.
+  const PAYMENT_METHOD_LABELS = {
+    PIX: "Pix",
+    DINHEIRO: "Dinheiro",
+    CARTAOCREDITO: "Cartao de credito",
+    CARTAODEDEBITO: "Cartao de debito"
+  };
+  function paymentMethodLabel(method) {
+    const raw = String(method || "").trim();
+    if (!raw) return "Pix";
+    const key = raw
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+    return PAYMENT_METHOD_LABELS[key] || raw;
   }
 
   function formatMoney(value) {
@@ -219,6 +246,10 @@
     // setScreen() e deixava a tela de destino em branco. O PDV mantem
     // display:block inline porque o container nasce com display:none
     // inline (ensurePdvContainer) e a classe sozinha nao o sobreporia.
+    // B1: este laco espelha o de setScreen() em app.js, mas nao e morto:
+    // o listener de captura do PDV chama showPdvHomeScreen() direto
+    // (sem passar por setScreen) para cliques fora de data-screen="pdv",
+    // e nesse caminho so ele esconde as outras telas. Nao remover.
     $$pdv('[id^="screen-"]').forEach((el) => {
       if (el.id === "screen-pdv") {
         el.style.display = "block";
@@ -396,14 +427,11 @@
     return raw === undefined || raw === null ? null : Number(raw);
   }
 
-  function nextSequenceCode(prefix) {
-    const st = getAppState();
-    if (typeof st.sequence === "number") {
-      st.sequence += 1;
-      return `${prefix}-${String(st.sequence).padStart(4, "0")}`;
-    }
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    return `${prefix}-${rand}`;
+  // B5: codigo do caixa a partir da sequencia propria (cashSequence),
+  // nao de state.sequence — abrir o caixa nao consome numero de OS.
+  function nextCashCode() {
+    pdvState.cashSequence = (Number(pdvState.cashSequence) || 0) + 1;
+    return `CX-${String(pdvState.cashSequence).padStart(4, "0")}`;
   }
 
   // A10: sequencia propria do PDV, persistida no estado local do PDV.
@@ -426,6 +454,8 @@
         if (Array.isArray(parsed.salesHistory)) pdvState.salesHistory = parsed.salesHistory;
         // A10/A12: restaura a sequencia do PDV e os fechamentos de caixa.
         if (typeof parsed.pdvSequence === "number") pdvState.pdvSequence = parsed.pdvSequence;
+        // B5: restaura a sequencia dos caixas (CX-...).
+        if (typeof parsed.cashSequence === "number") pdvState.cashSequence = parsed.cashSequence;
         if (Array.isArray(parsed.closings)) pdvState.closings = parsed.closings;
         // M18: carrinho, desconto, pagamento e OS resgatada sobrevivem
         // ao refresh (antes so caixa, vendas e fechamentos persistiam).
@@ -475,21 +505,22 @@
     // de state.ordens_servico / state.workOrders, que nunca sao populados
     // — a lista de resgate estava sempre vazia.
     if (Array.isArray(st.orders)) {
+      // B3: um so campo canonico por dado (antes id/codigo/numero,
+      // cliente/cliente_nome e saldo_pendente/total/value repetiam o mesmo
+      // valor e os leitores usavam cadeias de fallback). state.orders ja
+      // usa os campos minusculos; nao ha chaves maiusculas legadas nele.
       pdvState.openOrders = st.orders
-        .filter((o) => !o.paid && Number(o.value ?? o.total ?? 0) > 0 && o.origem !== "PDV")
+        .filter((o) => !o.paid && Number(o.value || 0) > 0 && o.origem !== "PDV")
         .map((o) => ({
           id: o.id,
           dbId: o.dbId || null,
-          codigo: o.id,
-          numero: o.id,
-          cliente: o.client,
           cliente_nome: o.client,
           veiculo: o.vehicle || "",
           placa: o.plate || "",
-          saldo_pendente: Number(o.value ?? o.total ?? 0),
-          total: Number(o.value ?? o.total ?? 0),
-          status: o.status || "",
-          value: Number(o.value ?? o.total ?? 0)
+          saldo_pendente: Number(o.value || 0),
+          value: Number(o.value || 0),
+          openedAt: o.openedAt || null,
+          status: o.status || ""
         }));
     }
   }
@@ -503,6 +534,8 @@
           lastClosingBalance: pdvState.lastClosingBalance,
           salesHistory: pdvState.salesHistory.slice(0, 100),
           pdvSequence: pdvState.pdvSequence,
+          // B5: a sequencia dos caixas persiste junto com a do PDV.
+          cashSequence: pdvState.cashSequence,
           closings: (pdvState.closings || []).slice(0, 50),
           // M18: o estado da venda em curso persiste junto com o caixa.
           cart: pdvState.cart,
@@ -541,10 +574,13 @@
 
     for (const mov of movements) {
       const amount = Number(mov.amount || 0);
-      const method = mov.paymentMethod || "PIX";
+      // B16: agrupa pelo rotulo canonico (vendas antigas guardam "PIX" /
+      // "DINHEIRO" e as novas "Pix" / "Dinheiro" — sem isso o caixa
+      // mostrava duas linhas para o mesmo meio).
+      const method = paymentMethodLabel(mov.paymentMethod);
       if (mov.type === "sale") {
         salesTotal += amount;
-        if (method === "DINHEIRO" || method === "Dinheiro") {
+        if (method === "Dinheiro") {
           salesCash += amount;
         }
         if (!byMethod[method]) {
@@ -595,7 +631,7 @@
   }
 
   function openCashRegister(initialAmount, notes = "") {
-    const code = nextSequenceCode("CX");
+    const code = nextCashCode();
     pdvState.cashSession = {
       id: code,
       openedAt: new Date().toISOString(),
@@ -618,15 +654,26 @@
     );
   }
 
+  // B1/B2: unico ponto de registro local de movimentacao no caixa.
+  // Antes, addCashMovement e finalizeSale (venda e troco) empurravam
+  // direto em cashSession.movements em tres lugares. O saldo local do
+  // caixa deriva de movements via getCashSummary(); nao ha campo de
+  // saldo separado para divergir do que foi registrado.
+  function appendCashMovement(movement) {
+    if (!pdvState.cashSession) return false;
+    pdvState.cashSession.movements.push(movement);
+    return true;
+  }
+
   async function addCashMovement(type, amount, notes = "", paymentMethod = "DINHEIRO") {
     if (!pdvState.cashSession) {
       notify("Abra o caixa antes de registrar movimentações.", "warning");
-      return;
+      return false;
     }
     const cleanAmount = Math.max(0, Number(amount) || 0);
     if (cleanAmount <= 0) {
       notify("Informe um valor maior que zero.", "warning");
-      return;
+      return false;
     }
 
     const movement = {
@@ -637,7 +684,7 @@
       notes: String(notes || "").trim(),
       createdAt: new Date().toISOString()
     };
-    pdvState.cashSession.movements.push(movement);
+    appendCashMovement(movement);
 
     // C2: o sync vive em window.BOAMEC_BACKEND.syncSaveFinanceMovement.
     // Com backend ativo, a falha no sync desfaz a movimentacao local e nao
@@ -645,18 +692,20 @@
     const backend = window.BOAMEC_BACKEND?.enabled ? window.BOAMEC_BACKEND : null;
     if (backend && typeof backend.syncSaveFinanceMovement === "function") {
       try {
-        await backend.syncSaveFinanceMovement({
+        const saved = await backend.syncSaveFinanceMovement({
           caixa_codigo: pdvState.cashSession.id,
           tipo: type === "supply" ? "entrada" : "saida",
           subtipo: type === "supply" ? "suprimento" : "sangria",
           valor: cleanAmount,
           observacao: notes
         });
+        // B8: adota o id remoto da movimentacao (antes era ignorado).
+        if (saved?.id) movement.dbId = saved.id;
       } catch (err) {
         pdvState.cashSession.movements.pop();
         console.error("Falha ao sincronizar movimentação de caixa:", err);
         notify("Nao foi possivel registrar a movimentacao no servidor. Tente novamente.", "error");
-        return;
+        return false;
       }
     }
 
@@ -667,6 +716,7 @@
       type === "supply" ? "Suprimento registrado no caixa." : "Sangria registrada no caixa.",
       "success"
     );
+    return movement;
   }
 
   function closeCashRegister(countedBalance, notes = "") {
@@ -803,7 +853,7 @@
         </div>
         <div style="font-size:13px;margin-bottom:10px;">
           <strong>Cliente:</strong> ${escHtml(sale.customer || "Venda Balcão / Consumidor Final")}<br/>
-          <strong>Pagamento:</strong> ${escHtml(sale.paymentMethod)}
+          <strong>Pagamento:</strong> ${escHtml(paymentMethodLabel(sale.paymentMethod))}
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;">
           <thead>
@@ -839,7 +889,7 @@
           <div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <div>
               <div style="font-weight:700;font-size:15px;">Venda ${saleRecord.code} finalizada com sucesso</div>
-              <div style="font-size:12px;">Pagamento: <strong>${escHtml(saleRecord.paymentMethod)}</strong> • Cliente: ${escHtml(saleRecord.customer)}</div>
+              <div style="font-size:12px;">Pagamento: <strong>${escHtml(paymentMethodLabel(saleRecord.paymentMethod))}</strong> • Cliente: ${escHtml(saleRecord.customer)}</div>
             </div>
             <div style="font-size:18px;font-weight:800;">${formatMoney(saleRecord.total)}</div>
           </div>
@@ -939,7 +989,7 @@
     // A19: so a OS resgatada, sem itens no carrinho — nao ha venda avulsa
     // a registrar; apenas da baixa na OS.
     if (!pdvState.cart.length && activeOrder) {
-      const code = activeOrder.codigo || activeOrder.numero || activeOrder.id;
+      const code = activeOrder.id;
       await settleRescuedOrder(activeOrder);
       pdvState.activeOrder = null;
       pdvState.receivedAmount = 0;
@@ -994,7 +1044,7 @@
       orderId: pdvState.activeOrder?.id || null,
       customer: pdvState.customerLabel || "Venda Balcão / Consumidor Final",
       clientName: pdvState.customerLabel || "Venda Balcão / Consumidor Final",
-      paymentMethod: pdvState.paymentMethod || "PIX",
+      paymentMethod: paymentMethodLabel(pdvState.paymentMethod),
       subtotal: totals.subtotal,
       discountValue: totals.discountValue,
       discount: totals.discountValue,
@@ -1052,8 +1102,11 @@
       }
     }
 
+    // B1: registra pelo mesmo ponto local de addCashMovement (a venda
+    // nao passa por syncSaveFinanceMovement — a linha financeira dela e
+    // gravada dentro de syncSavePdvSale).
     if (pdvState.cashSession) {
-      pdvState.cashSession.movements.push({
+      appendCashMovement({
         id: `SALE-${saleCode}`,
         type: "sale",
         amount: saleRecord.total,
@@ -1067,23 +1120,26 @@
     // ja o desconta do saldo esperado) e sincroniza como saida de troco;
     // a falha no sync do troco nao desfaz a venda, apenas avisa.
     if (changeAmount > 0 && pdvState.cashSession) {
-      pdvState.cashSession.movements.push({
+      const changeMovement = {
         id: `CHANGE-${saleCode}`,
         type: "change",
         amount: changeAmount,
-        paymentMethod: "DINHEIRO",
+        paymentMethod: "Dinheiro",
         notes: `${saleCode} — troco`,
         createdAt: saleRecord.createdAt
-      });
+      };
+      appendCashMovement(changeMovement);
       if (backend && typeof backend.syncSaveFinanceMovement === "function") {
         try {
-          await backend.syncSaveFinanceMovement({
+          const saved = await backend.syncSaveFinanceMovement({
             caixa_codigo: pdvState.cashSession.id,
             tipo: "saida",
             subtipo: "troco",
             valor: changeAmount,
             observacao: `Troco ${saleCode}`
           });
+          // B8: adota o id remoto do troco (antes era ignorado).
+          if (saved?.id) changeMovement.dbId = saved.id;
         } catch (err) {
           console.warn("Falha ao sincronizar troco no servidor:", err);
           notify("Troco registrado no caixa, mas nao sincronizado com o servidor.", "warning");
@@ -1102,6 +1158,26 @@
     }
 
     pdvState.salesHistory.unshift(saleRecord);
+    // B18: venda de balcao com cliente novo — salva o cliente no
+    // cadastro (antes o nome digitado no PDV so ia para a venda/OS e
+    // nunca para a lista de clientes). saveClientRecord mescla por nome,
+    // sem duplicar; so chama quando o nome ainda nao existe, para nao
+    // disparar o aviso de duplicata. Nao vale para OS resgatada (o
+    // cliente ja existe) nem para o consumidor padrao. Nao-fatal: uma
+    // falha aqui nao desfaz a venda.
+    if (!activeOrder && typeof window.saveClientRecord === "function") {
+      const customerName = String(saleRecord.clientName || "").trim();
+      const alreadyKnown = (getAppState().clients || []).some(
+        (c) => String(c.name || "").trim().toLowerCase() === customerName.toLowerCase()
+      );
+      if (customerName && customerName !== "Venda Balcão / Consumidor Final" && !alreadyKnown) {
+        try {
+          await window.saveClientRecord({ name: customerName, phones: [], address: "", vehicles: [] });
+        } catch (err) {
+          console.warn("[BOAMEC] Cliente do PDV nao foi salvo no cadastro:", err);
+        }
+      }
+    }
     pdvState.lastReceiptHtml = buildReceiptHtml(saleRecord);
     pdvState.cart = [];
     pdvState.discount = 0;
@@ -1553,10 +1629,10 @@
               <div style="margin-bottom:10px;">
                 <label style="display:block;font-size:12px;color:#64748b;margin-bottom:4px;">Forma de pagamento</label>
                 <select id="pdv-modal-payment" style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:7px 8px;background:#fff;">
-                  <option value="PIX" ${pdvState.paymentMethod === "PIX" ? "selected" : ""}>PIX</option>
+                  <option value="PIX" ${pdvState.paymentMethod === "PIX" ? "selected" : ""}>Pix</option>
                   <option value="DINHEIRO" ${pdvState.paymentMethod === "DINHEIRO" ? "selected" : ""}>Dinheiro</option>
-                  <option value="CARTAO_CREDITO" ${pdvState.paymentMethod === "CARTAO_CREDITO" ? "selected" : ""}>Cartão de Crédito</option>
-                  <option value="CARTAO_DEBITO" ${pdvState.paymentMethod === "CARTAO_DEBITO" ? "selected" : ""}>Cartão de Débito</option>
+                  <option value="CARTAO_CREDITO" ${pdvState.paymentMethod === "CARTAO_CREDITO" ? "selected" : ""}>Cartao de credito</option>
+                  <option value="CARTAO_DEBITO" ${pdvState.paymentMethod === "CARTAO_DEBITO" ? "selected" : ""}>Cartao de debito</option>
                 </select>
               </div>
               <div id="pdv-modal-cash-box" style="margin-bottom:10px;${pdvState.paymentMethod === "DINHEIRO" || pdvState.paymentMethod === "Dinheiro" ? "" : "display:none;"}">
@@ -1687,10 +1763,9 @@
       const term = String(filterText || "").trim().toLowerCase();
       const list = pdvState.openOrders.filter((os) => {
         if (!term) return true;
-        const code = String(os.codigo || os.numero || os.id || "").toLowerCase();
-        const client = String(os.cliente_nome || os.cliente || "").toLowerCase();
-        const cpf = String(os.cliente_cpf || os.cpf || "").toLowerCase();
-        return code.includes(term) || client.includes(term) || cpf.includes(term);
+        const code = String(os.id || "").toLowerCase();
+        const client = String(os.cliente_nome || "").toLowerCase();
+        return code.includes(term) || client.includes(term);
       });
 
       const body = list.length
@@ -1699,8 +1774,8 @@
               (os, idx) => `
                 <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                   <div>
-                    <div style="font-weight:700;">OS #${os.codigo || os.numero || os.id} — ${escHtml(os.cliente_nome || os.cliente || "Cliente")}</div>
-                    <div style="font-size:12px;color:#64748b;">Veículo: ${escHtml(os.veiculo || "-")} • Pendente: ${formatMoney(os.saldo_pendente ?? os.pendente ?? os.total ?? 0)}</div>
+                    <div style="font-weight:700;">OS #${os.id} — ${escHtml(os.cliente_nome || "Cliente")}</div>
+                    <div style="font-size:12px;color:#64748b;">Veículo: ${escHtml(os.veiculo || "-")} • Pendente: ${formatMoney(os.saldo_pendente ?? 0)}</div>
                   </div>
                   <button type="button" class="pdv-btn pdv-btn-primary" data-pdv-select-os="${idx}" style="padding:6px 12px;font-size:12px;">Resgatar</button>
                 </div>
@@ -1717,12 +1792,12 @@
             const chosen = list[Number(btn.dataset.pdvSelectOs)];
             if (chosen) {
               pdvState.activeOrder = chosen;
-              pdvState.customerLabel = chosen.cliente_nome || chosen.cliente || pdvState.customerLabel;
+              pdvState.customerLabel = chosen.cliente_nome || pdvState.customerLabel;
               // M18: a OS resgatada persiste junto com o carrinho.
               savePersistedPdv();
               closeModal();
               if (pdvState.isPdvActive) renderPdvScreen();
-              notify(`OS #${chosen.codigo || chosen.numero || chosen.id} colocada em atendimento.`, "success");
+              notify(`OS #${chosen.id} colocada em atendimento.`, "success");
             }
           });
         });
@@ -1934,12 +2009,12 @@
           .map(
             (os) => `
               <tr>
-                <td><strong>#${os.codigo || os.numero || os.id}</strong></td>
-                <td>${escHtml(os.cliente_nome || os.cliente || "-")}</td>
+                <td><strong>#${os.id}</strong></td>
+                <td>${escHtml(os.cliente_nome || "-")}</td>
                 <td>${escHtml(os.veiculo || "-")}</td>
                 <td>${escHtml(os.status || "Em aberto")}</td>
-                <td><strong>${formatMoney(os.saldo_pendente ?? os.pendente ?? os.total ?? 0)}</strong></td>
-                <td>${formatDateTime(os.updated_at || os.created_at)}</td>
+                <td><strong>${formatMoney(os.saldo_pendente ?? 0)}</strong></td>
+                <td>${formatDateTime(os.openedAt)}</td>
               </tr>
             `
           )
@@ -2001,8 +2076,8 @@
             <div class="pdv-side-label" style="color:#4338ca;">PEDIDO EM ATENDIMENTO</div>
             ${
               pdvState.activeOrder
-                ? `<div style="font-weight:700;font-size:14px;color:#1e1b4b;">OS #${pdvState.activeOrder.codigo || pdvState.activeOrder.numero || pdvState.activeOrder.id}</div>
-                   <div style="font-size:12px;color:#4338ca;margin-top:4px;">${escHtml(pdvState.activeOrder.cliente_nome || pdvState.activeOrder.cliente || "Cliente")}</div>`
+                ? `<div style="font-weight:700;font-size:14px;color:#1e1b4b;">OS #${pdvState.activeOrder.id}</div>
+                   <div style="font-size:12px;color:#4338ca;margin-top:4px;">${escHtml(pdvState.activeOrder.cliente_nome || "Cliente")}</div>`
                 : `<div style="font-weight:700;font-size:14px;color:#1e1b4b;margin-bottom:4px;">Nenhum pedido resgatado</div>
                    <div style="font-size:12px;color:#4338ca;line-height:1.35;">Resgate uma OS por CPF ou abra uma venda rápida.</div>`
             }

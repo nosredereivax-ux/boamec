@@ -14,10 +14,19 @@ const BACKUP_KEY=STORE_KEY+"-backup";let stateLoadWarning="";
 // M4: saveState com try/catch e backup em chave secundaria; loadState
 // nunca restaura o seed em silencio quando os dados estao corrompidos:
 // tenta o backup e avisa o usuario (o aviso aparece no init()).
-function loadState(){const parseRaw=raw=>{try{const v=JSON.parse(raw||"null");return v&&typeof v==="object"&&!Array.isArray(v)?v:"__corrupt__"}catch{return"__corrupt__"}};const build=raw=>{const st=raw?{...structuredClone(initialState),...raw,security:{...initialState.security,...(raw.security||{})}}:structuredClone(initialState);st.users=(st.users||[]).filter(u=>!BLOCKED_TEST_LOGINS.includes(String(u.email||"").toLowerCase())).map(u=>({...u,email:u.email||"",password:u.password||"",permissions:u.permissions?.length?u.permissions:["inicio"]}));return st};const raw=parseRaw(localStorage.getItem(STORE_KEY));if(raw!=="__corrupt__")return build(raw);const bak=parseRaw(localStorage.getItem(BACKUP_KEY));if(bak!=="__corrupt__"){stateLoadWarning="Os dados salvos estavam corrompidos; restauramos o backup automatico. Confira se esta tudo certo.";return build(bak)}stateLoadWarning="Os dados salvos estavam corrompidos e nao havia backup valido; comecamos com os dados padrao.";return structuredClone(initialState)}
+function loadState(){const parseRaw=raw=>{try{const v=JSON.parse(raw||"null");return v&&typeof v==="object"&&!Array.isArray(v)?v:"__corrupt__"}catch{return"__corrupt__"}};const build=raw=>{const st=raw?{...structuredClone(initialState),...raw,security:{...initialState.security,...(raw.security||{})}}:structuredClone(initialState);st.users=(st.users||[]).filter(u=>!BLOCKED_TEST_LOGINS.includes(String(u.email||"").toLowerCase())).map(u=>({...u,email:u.email||"",password:u.password||"",permissions:u.permissions?.length?u.permissions:["inicio"]}));  // B11: migracao status -> statusKey: OS antigas salvas sem statusKey
+  // ganham a chave derivada da situacao — antes sumiam das listas, que
+  // filtram por statusKey.
+  (st.orders||[]).forEach(o=>{if(o&&!o.statusKey&&o.status)o.statusKey=statusKeyFromStatus(o.status)});return st};const raw=parseRaw(localStorage.getItem(STORE_KEY));if(raw!=="__corrupt__")return build(raw);const bak=parseRaw(localStorage.getItem(BACKUP_KEY));if(bak!=="__corrupt__"){stateLoadWarning="Os dados salvos estavam corrompidos; restauramos o backup automatico. Confira se esta tudo certo.";return build(bak)}stateLoadWarning="Os dados salvos estavam corrompidos e nao havia backup valido; comecamos com os dados padrao.";return structuredClone(initialState)}
 function saveState(){try{const raw=JSON.stringify(state);localStorage.setItem(STORE_KEY,raw);try{localStorage.setItem(BACKUP_KEY,raw)}catch{}}catch(err){console.error("[BOAMEC] Falha ao salvar dados locais:",err);try{toast("Nao foi possivel salvar os dados neste aparelho (armazenamento cheio ou indisponivel).")}catch{}}}let state=loadState(),currentStep=0,selectedClient=null,selectedVehicle=null,selectedMechanic=null,paymentFilter="all",reportPayableRange=null,reportStart="",reportEnd="",convertingAppointmentId=null,wizardItems=[],editingOrderId=null;
 function renderIcons(scope=document){scope.querySelectorAll("[data-icon]").forEach(el=>{if(icons[el.dataset.icon])el.innerHTML=icons[el.dataset.icon]})}function currentUser(){return state.users.find(u=>u.id===state.currentUserId)||state.users[0]}function applyBrand(){document.documentElement.style.setProperty("--red",state.brand.primary||"#5368e8");document.documentElement.style.setProperty("--red-dark",state.brand.primary||"#5368e8");document.querySelectorAll(".brand strong").forEach(e=>e.textContent=state.brand.name||"BOAMEC");document.querySelectorAll("[data-current-user-name]").forEach(e=>e.textContent=currentUser()?.name||"Usuario");document.querySelectorAll(".brand-mark").forEach(m=>{m.textContent=state.brand.logo?"":"BM";m.style.backgroundImage=state.brand.logo?`url(${state.brand.logo})`:"";m.style.backgroundSize="cover"})}
-function trialInfo(){const s=state.security.trialStartedAt?new Date(state.security.trialStartedAt):new Date(),e=new Date(s);e.setDate(e.getDate()+Number(state.security.trialDays||30));const left=Math.max(0,Math.ceil((e-Date.now())/86400000));return{daysLeft:left,expired:false}}function ensureTrial(){if(!state.security.trialStartedAt){state.security.trialStartedAt=new Date().toISOString();saveState()}}function renderTrial(){const subscription=window.BOAMEC_BACKEND?.subscription,banner=$("subscription-banner"),days=subscription?.status==="trial"&&subscription.data_fim?Math.max(0,Math.ceil((new Date(subscription.data_fim)-Date.now())/86400000)):0;if(banner){banner.hidden=!days;const label=$("subscription-banner-copy");if(label)label.textContent=`Seu teste grátis termina em ${days} ${days===1?"dia":"dias"}.`; }if($("trial-status"))$("trial-status").textContent=days?`Teste grátis: ${days} ${days===1?"dia":"dias"}`:"";if($("login-trial-copy"))$("login-trial-copy").textContent="Acesso total liberado.";const result=new URLSearchParams(location.search).get("pagamento"),messages={sucesso:["success","Pagamento aprovado. Seu acesso será atualizado após a confirmação do Mercado Pago."],pendente:["pending","Pagamento pendente. O acesso será liberado após a confirmação do Mercado Pago."],falha:["failure","O pagamento não foi concluído. Você pode tentar novamente em Planos."]};["payment-feedback","payment-feedback-login"].forEach(id=>{const feedback=$(id);if(!feedback)return;if(messages[result]){feedback.className=`payment-feedback ${messages[result][0]}`;feedback.textContent=messages[result][1];feedback.hidden=false}else feedback.hidden=true})}
+function ensureTrial(){if(!state.security.trialStartedAt){state.security.trialStartedAt=new Date().toISOString();saveState()}}// B4: plano canonico — a assinatura do servidor e a fonte autoritativa
+// (window.BOAMEC_BACKEND.subscription.plano: "trial", "mensal", "anual").
+// Nao existe plano em state.company nem em state.profile (o perfil do
+// backend e a linha de usuarios, sem coluna de plano). Sem assinatura, o
+// acesso e o trial gratuito: o limite do plano free e o do trial.
+function currentPlan(){const p=window.BOAMEC_BACKEND?.subscription?.plano;return typeof p==="string"&&p?p:"trial"}
+function renderTrial(){const subscription=window.BOAMEC_BACKEND?.subscription,banner=$("subscription-banner"),days=currentPlan()==="trial"&&subscription?.data_fim?Math.max(0,Math.ceil((new Date(subscription.data_fim)-Date.now())/86400000)):0;if(banner){banner.hidden=!days;const label=$("subscription-banner-copy");if(label)label.textContent=`Seu teste grátis termina em ${days} ${days===1?"dia":"dias"}.`; }if($("trial-status"))$("trial-status").textContent=days?`Teste grátis: ${days} ${days===1?"dia":"dias"}`:"";if($("login-trial-copy"))$("login-trial-copy").textContent="Acesso total liberado.";const result=new URLSearchParams(location.search).get("pagamento"),messages={sucesso:["success","Pagamento aprovado. Seu acesso será atualizado após a confirmação do Mercado Pago."],pendente:["pending","Pagamento pendente. O acesso será liberado após a confirmação do Mercado Pago."],falha:["failure","O pagamento não foi concluído. Você pode tentar novamente em Planos."]};["payment-feedback","payment-feedback-login"].forEach(id=>{const feedback=$(id);if(!feedback)return;if(messages[result]){feedback.className=`payment-feedback ${messages[result][0]}`;feedback.textContent=messages[result][1];feedback.hidden=false}else feedback.hidden=true})}
 // M19: sessao local expira (30 dias) e pode viver no sessionStorage
 // (quando "Manter conectado" esta desmarcado); sessoes vencidas sao
 // descartadas em vez de manter o usuario logado para sempre.
@@ -41,6 +50,12 @@ async function setScreenAsync(screen){
   if(screen==="pdv"){if(typeof window.showPdvHomeScreen==="function")window.showPdvHomeScreen()}
   else if(typeof window.hidePdvScreen==="function")window.hidePdvScreen();
   document.querySelectorAll(".screen").forEach(e=>{e.classList.remove("active");e.style.display=""});$(`screen-${screen}`)?.classList.add("active");document.querySelectorAll("[data-screen],.nav-item,.bottom-item").forEach(e=>e.classList.toggle("active",e.dataset.screen===screen));if(screen==="home")renderHome();if(screen==="new-os")startWizard();if(screen==="search")renderSearch($("global-search-input")?.value||"");if(screen==="finance")renderFinance();if(screen==="reports")renderReports();if(screen==="schedule")renderSchedule();scrollTo({top:0,behavior:"smooth"});return true}
+// B11: migracao status -> statusKey em um so lugar (antes havia dois
+// mapeamentos inline divergentes: saveCurrentOrder e o load do Supabase).
+// Cobre todo o enum os_status: "Finalizada" e "Cancelada" caiam em "open"
+// no load, e uma OS "Finalizada" editada perdia a situacao (sem opcao no
+// select do wizard). "Pendente" vira "pending" (statusClass ja o trata).
+function statusKeyFromStatus(status){const s=norm(status);if(s.includes("cancel"))return"cancelled";if(s.includes("pag"))return"paid";if(s.includes("concl")||s.includes("finaliz"))return"done";if(s.includes("andamento"))return"progress";if(s.includes("pendente"))return"pending";return"open"}
 function statusClass(k){return k==="progress"?"progress":k==="paid"||k==="done"?"paid":k==="pending"?"pending":"open"}function veh(o){return`${escHtml(o.plate)||"Sem placa"} · ${escHtml(o.vehicle)||"Veiculo"}${o.color?` · ${escHtml(o.color)}`:""}`}function total(o){return Number(o.value??o.total??0)}
 function orderCard(o){return`<article class="order-card"><div class="order-number"><span>OS</span><strong>${o.code||Number(o.id)}</strong></div><div class="order-main"><strong>${escHtml(o.client)}</strong><span>${veh(o)}</span><span>${o.openedAt?fmtDate(o.openedAt):o.date||"Agora"}</span></div><div class="order-meta"><span class="status ${statusClass(o.statusKey)}">${escHtml(o.status)}</span><span>${money(total(o))}</span><div class="action-row"><button data-action="view-order" data-id="${o.id}" type="button">Ver</button><button data-action="edit-order" data-id="${o.id}" type="button">Editar</button><button data-action="receive-order" data-id="${o.id}" type="button">Receber</button><button data-action="print-order" data-id="${o.id}" type="button">Imprimir</button>${o.paid||o.statusKey==="cancelled"?"":`<button data-action="cancel-order" data-id="${o.id}" type="button">Cancelar</button>`}</div></div></article>`}
 function renderHome(){renderSchedule(true);const f=state.homeOrderFilter||"progress";document.querySelectorAll("[data-action='home-order-filter']").forEach(b=>b.classList.toggle("active",b.dataset.filter===f));// A18: OS com status "open" ("Aguardando aprovação", situacao padrao do
@@ -81,7 +96,11 @@ function addWizardItem(type){const f=$("os-form").elements,n=type==="service"?f.
   // M29: valor em pt-BR ("10,50" vale 10.50); campo vazio com produto
   // usa o preco do cadastro; texto invalido avisa em vez de virar R$ 0.
   let v;if(prod&&raw.trim()==="")v=Number(prod.price||0);else{v=parseValorBR(raw);if(raw.trim()!==""&&!Number.isFinite(v))return toast("Informe um valor valido, por exemplo 10,50")}
-  if(!Number.isFinite(v)||v<0)return toast("Informe um valor maior ou igual a zero");wizardItems.push({type,name:n,value:v,productId:prod?.id||null,productCode:prod?.code||""});f.serviceName.value=f.serviceValue.value=f.partName.value=f.partValue.value="";$("service-entry-form").classList.add("hidden");$("part-entry-form").classList.add("hidden");renderWizardItems();renderWizardSummary()}
+  if(!Number.isFinite(v)||v<0)return toast("Informe um valor maior ou igual a zero");
+  // B15: o item do wizard ja nasce no esquema canonico dos itens
+  // carregados (quantity/unitValue + productId/productCode) — antes so
+  // tinha `value`, e os leitores dependiam de fallbacks.
+  wizardItems.push({type,name:n,value:v,quantity:1,unitValue:v,productId:prod?.id||null,productCode:prod?.code||""});f.serviceName.value=f.serviceValue.value=f.partName.value=f.partValue.value="";$("service-entry-form").classList.add("hidden");$("part-entry-form").classList.add("hidden");renderWizardItems();renderWizardSummary()}
 async function saveCurrentOrder(){
   const f=$("os-form").elements;
   // A5: bloqueia OS vazia — exige cliente real, veiculo real e ao menos
@@ -104,16 +123,22 @@ async function saveCurrentOrder(){
     await saveClientRecord(selectedClient);
   }
   const t=wizardItems.reduce((s,x)=>s+Number(x.value||0),0);
-  const sit=f.situation.value;
-  const key=sit==="Paga"?"paid":norm(sit).includes("concl")?"done":sit==="Em andamento"?"progress":"open";
   const old=state.orders.find(o=>o.id===editingOrderId);
+  // B11: na edicao, a situacao pode nao ter opcao no select (ex.:
+  // "Finalizada" vinda do banco) — o select fica sem valor e a OS
+  // perderia a situacao; preserva a anterior nesse caso. A chave e
+  // sempre recalculada, na criacao e na edicao.
+  const sit=f.situation.value||old?.status||"Aguardando aprovação";
+  const key=statusKeyFromStatus(sit);
   const id=old?.id||String(++state.sequence).padStart(4,"0");
   const laborVal=wizardItems.filter(x=>x.type==="service").reduce((s,x)=>s+Number(x.value||0),0);
   const commPct=currentCommissionPercent();
   // A6: mecanico vem da selecao (antes lia o card fixo "Carlos"); na
   // edicao, preserva o mecanico da OS quando nada foi selecionado.
   const mechanic=selectedMechanic?.name||old?.mechanic||"A definir";
-  const order={...old,id,client:selectedClient.name,phone:selectedClient?.phones?.[0]||old?.phone||"",plate:selectedVehicle.plate,vehicle:selectedVehicle.name,color:selectedVehicle.color,mechanic,status:sit,statusKey:key,value:t,openedAt:old?.openedAt||new Date().toISOString(),km:f.km.value,complaint:f.customerComplaint.value,paid:sit==="Paga"?true:(old?.paid||false),commissionPercent:commPct,services:wizardItems.filter(x=>x.type==="service").map(({name,value,quantity,unitValue})=>({name,value,quantity,unitValue})),parts:wizardItems.filter(x=>x.type==="part").map(({name,value,quantity,unitValue,productId,productCode})=>({name,value,quantity,unitValue,productId,productCode}))};
+  // B15: itens no esquema canonico (quantity/unitValue com padrao, sem
+  // depender dos fallbacks do sync) — o mesmo esquema do load (B7).
+  const order={...old,id,client:selectedClient.name,phone:selectedClient?.phones?.[0]||old?.phone||"",plate:selectedVehicle.plate,vehicle:selectedVehicle.name,color:selectedVehicle.color,mechanic,status:sit,statusKey:key,value:t,openedAt:old?.openedAt||new Date().toISOString(),km:f.km.value,complaint:f.customerComplaint.value,paid:sit==="Paga"?true:(old?.paid||false),commissionPercent:commPct,services:wizardItems.filter(x=>x.type==="service").map(({name,value,quantity,unitValue})=>({name,value,quantity:Number(quantity||1),unitValue:Number(unitValue??value??0)})),parts:wizardItems.filter(x=>x.type==="part").map(({name,value,quantity,unitValue,productId,productCode})=>({name,value,quantity:Number(quantity||1),unitValue:Number(unitValue??value??0),productId,productCode}))};
   state.orders=state.orders.filter(o=>o.id!==id);state.orders.unshift(order);
   // A9: OS vinda de agendamento — remove o agendamento (local e Supabase)
   // agora que a OS existe de fato.
@@ -133,12 +158,27 @@ async function saveCurrentOrder(){
   // (produto_id gravado no item). Local primeiro; o sync reenvia o
   // cadastro com o estoque atualizado (mesmo padrao do PDV). A falha no
   // sync do estoque nao desfaz a OS, apenas avisa.
+  // B7: a baixa e pela diferenca em relacao a versao anterior da OS
+  // (old.parts) — antes, cada salvamento descontava a quantidade cheia,
+  // entao reeditar uma OS descontava o estoque duas vezes. Com o B7, as
+  // pecas recarregadas voltam a ter productId, e sem este guarda a
+  // re-edicao apos reload descontaria de novo. So desconta acrescimos;
+  // nunca repoe estoque ao reduzir a quantidade.
+  const oldQtyByProduct=new Map();
+  for(const op of (old?.parts||[])){
+    if(!op.productId)continue;
+    const k=String(op.productId);
+    oldQtyByProduct.set(k,(oldQtyByProduct.get(k)||0)+Math.max(1,Number(op.quantity||1)));
+  }
   const productParts=order.parts.filter(p=>p.productId);
   if(productParts.length){
     let stockChanged=false;
     for(const p of productParts){
       const prod=state.products.find(x=>String(x.id)===String(p.productId));
-      if(prod){const qty=Math.max(1,Number(p.quantity||1));prod.stockQty=Math.max(0,Number(prod.stockQty||0)-qty);stockChanged=true}
+      if(!prod)continue;
+      const qty=Math.max(1,Number(p.quantity||1))-(oldQtyByProduct.get(String(p.productId))||0);
+      if(qty<=0)continue;
+      prod.stockQty=Math.max(0,Number(prod.stockQty||0)-qty);stockChanged=true;
     }
     if(stockChanged){
       saveState();
@@ -151,9 +191,24 @@ async function saveCurrentOrder(){
   // existia no Supabase, apos reload, e sempre com 20% fixo). Criado apos
   // o sync para que o osDbId ja esteja preenchido.
   if(laborVal>0&&mechanic!=="A definir"){
-    const comm={id:`c-${id}`,mechanic,orderId:id,osDbId:order.dbId||null,value:Math.round(laborVal*commPct/100*100)/100,paid:order.paid};
-    state.commissions=state.commissions.filter(c=>c.id!==comm.id);state.commissions.push(comm);
+    // B6: comissao local com os campos canonicos minusculos
+    // (mechanic, percent, value) — o percentual nao era guardado local.
+    const comm={id:`c-${id}`,mechanic,percent:commPct,orderId:id,osDbId:order.dbId||null,value:Math.round(laborVal*commPct/100*100)/100,paid:order.paid};
+    // B9: uma so comissao por OS — remove qualquer registro anterior da
+    // mesma OS (ex.: o carregado do Supabase, com id remoto) antes de
+    // registrar o do mecanico selecionado. Sem isso, editar uma OS cuja
+    // comissao ja tinha vindo do servidor duplicava o registro (o local
+    // c-<id> somava ao remoto). Nao ha campo de "mecanico principal" no
+    // assistente: vale o mecanico selecionado no card.
+    state.commissions=state.commissions.filter(c=>c.orderId!==id&&!(order.dbId&&c.osDbId===order.dbId));state.commissions.push(comm);
     saveState();
+  } else {
+    // B9: sem mao de obra ou sem mecanico nao ha comissao — remove a
+    // antiga da OS (o sync apaga a linha remota); sem isso ela ficava
+    // listada apos a edicao.
+    const _before=state.commissions.length;
+    state.commissions=state.commissions.filter(c=>c.orderId!==id&&!(order.dbId&&c.osDbId===order.dbId));
+    if(state.commissions.length!==_before)saveState();
   }
   renderAll();setScreen("home");
   toast(synced?(editingOrderId?"OS atualizada":"OS salva"):"OS salva apenas neste aparelho: nao foi possivel sincronizar com o servidor.");
