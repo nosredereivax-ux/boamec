@@ -1295,6 +1295,19 @@ body.login-active .login-screen {
   background: #fff8f9;
 }
 
+.result-card.highlighted,
+.vehicle-card.highlighted,
+.mechanic-card.highlighted {
+  outline: 2px solid var(--red);
+  background: #fff8f9;
+}
+
+.wizard-hints {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .choice span,
 .vehicle-card small,
 .mechanic-card span,
