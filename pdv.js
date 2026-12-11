@@ -2622,6 +2622,7 @@
   );
 
   window.renderPdvScreen = renderPdvScreen;
+  window.getPdvClosings = () => pdvState.closings || [];
   window.showPdvHomeScreen = showPdvHomeScreen;
   window.hidePdvScreen = hidePdvScreen;
 })();

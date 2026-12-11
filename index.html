@@ -525,59 +525,54 @@
           <header class="topbar compact">
             <div>
               <p class="eyebrow">Relatórios</p>
-              <h1 id="reports-title">Visão da empresa</h1>
+              <h1 id="reports-title">Central de relatórios</h1>
+              <p class="screen-sub">Escolha um relatório e personalize o período da análise.</p>
             </div>
           </header>
 
-          <div class="report-tabs" aria-label="Modelos de relatórios">
-            <button data-action="report-tab" data-tab="orders" type="button">OS emitidas</button>
-            <button data-action="report-tab" data-tab="payables" type="button">A pagar</button>
-            <button data-action="report-tab" data-tab="commissions" type="button">Comissões</button>
-            <button data-action="report-tab" data-tab="revenue" type="button">Receita</button>
-          </div>
+          <div class="report-center">
+            <aside class="report-list-panel" aria-label="Relatórios disponíveis">
+              <div class="report-areas" id="report-areas"></div>
+              <label class="field report-search"><span>Buscar relatório</span><input id="report-search" type="search" placeholder="Ex: comissões, estoque..." /></label>
+              <div class="report-list" id="report-list"></div>
+              <p class="report-note">Os arquivos incluem os dados da oficina ou da empresa selecionada no painel.</p>
+            </aside>
 
-          <section class="report-panel" id="report-panel-orders">
-            <div class="section-heading">
-              <h2>OS emitidas no período</h2>
-              <button class="text-button" data-action="print-report" data-report="orders" type="button">Imprimir</button>
-            </div>
-            <div class="report-filters">
-              <label class="field"><span>Data inicial</span><input id="report-start" type="date" /></label>
-              <label class="field"><span>Data final</span><input id="report-end" type="date" /></label>
-            </div>
-            <div class="report-metrics" id="report-orders-metrics"></div>
-            <div class="report-list" id="report-orders-list"></div>
-          </section>
-
-          <section class="report-panel" id="report-panel-payables">
-            <div class="section-heading">
-              <h2>Pagamentos a fazer</h2>
-              <div class="finance-filter">
-                <button class="text-button" data-action="report-payable-range" data-range="today" type="button">Hoje</button>
-                <button class="text-button" data-action="report-payable-range" data-range="week" type="button">Semana</button>
+            <section class="report-export-panel" aria-label="Exportar relatório">
+              <div class="report-export-head">
+                <div>
+                  <h2 id="report-selected-title">Ordens de serviço</h2>
+                  <p id="report-selected-desc"></p>
+                </div>
+                <span class="report-badge">Central de relatórios</span>
               </div>
-            </div>
-            <div class="report-metrics" id="report-payables-metrics"></div>
-            <div class="report-list" id="report-payables-list"></div>
-          </section>
-
-          <section class="report-panel" id="report-panel-commissions">
-            <div class="section-heading">
-              <h2>Comissões por mecânico</h2>
-              <button class="text-button" data-screen="finance" type="button">Ir para financeiro</button>
-            </div>
-            <div class="report-metrics" id="report-commissions-metrics"></div>
-            <div class="report-list" id="report-commissions-list"></div>
-          </section>
-
-          <section class="report-panel" id="report-panel-revenue">
-            <div class="section-heading">
-              <h2>Receita por período</h2>
-              <button class="text-button" data-action="print-report" data-report="revenue" type="button">Imprimir</button>
-            </div>
-            <div class="report-metrics" id="report-revenue-metrics"></div>
-            <div class="report-list" id="report-revenue-list"></div>
-          </section>
+              <div class="report-export-controls">
+                <div class="report-period-quick" aria-label="Período rápido">
+                  <button data-action="report-period" data-period="month" type="button">Este mês</button>
+                  <button data-action="report-period" data-period="prev-month" type="button">Mês anterior</button>
+                  <button data-action="report-period" data-period="year" type="button">Este ano</button>
+                  <button data-action="report-period" data-period="all" type="button">Tudo</button>
+                </div>
+                <div class="report-filters">
+                  <label class="field"><span>De</span><input id="report-start" type="date" /></label>
+                  <label class="field"><span>Até</span><input id="report-end" type="date" /></label>
+                </div>
+                <p class="report-range-label" id="report-range-label"></p>
+                <div class="report-filters" id="report-os-filters" hidden>
+                  <label class="field"><span>Data considerada</span><select id="report-date-basis"><option value="opened">Abertura da OS</option><option value="paid">Pagamento da OS</option></select></label>
+                  <label class="field"><span>Situação da OS</span><select id="report-os-status"><option value="all-valid">Todas as OS válidas</option><option value="done">Concluídas e entregues</option><option value="open">Abertas</option><option value="progress">Em andamento</option><option value="pending">Aguardando orçamento/aprovação</option><option value="paid">Pagas</option><option value="all">Todas</option></select></label>
+                </div>
+                <div class="report-export-actions">
+                  <label class="field"><span>Formato do arquivo</span><select id="report-format"><option value="csv">CSV (planilha)</option><option value="print">Imprimir / PDF</option></select></label>
+                  <button class="danger" data-action="export-report" id="report-download-btn" type="button">Baixar CSV</button>
+                </div>
+              </div>
+              <div class="report-preview">
+                <div class="report-metrics" id="report-metrics"></div>
+                <div class="report-list" id="report-rows"></div>
+              </div>
+            </section>
+          </div>
         </section>
 
         <section class="screen" id="screen-menu" aria-labelledby="menu-title">

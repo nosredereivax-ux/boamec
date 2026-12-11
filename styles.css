@@ -603,6 +603,176 @@ body.login-active .login-screen {
   background: var(--soft);
 }
 
+.screen-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.report-center {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.report-list-panel,
+.report-export-panel {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.report-list-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.report-areas {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.report-areas button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.report-areas button.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+}
+
+.report-search {
+  margin: 0;
+}
+
+.report-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-list-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.report-list-item small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-list-item.selected {
+  border-color: #7c5cff;
+  background: #f3efff;
+}
+
+.report-export-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.report-export-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.report-export-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.report-badge {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f3efff;
+  color: #5b3df0;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.report-export-controls {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-period-quick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.report-period-quick button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.report-period-quick button.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--white);
+}
+
+.report-range-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.report-export-actions {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.report-export-actions .field {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+}
+
+.report-preview {
+  padding-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .report-center {
+    grid-template-columns: 1fr;
+  }
+}
+
 .main-area {
   min-width: 0;
   padding: 28px 30px 40px;
