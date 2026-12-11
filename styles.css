@@ -859,6 +859,11 @@ body.login-active .login-screen {
   color: var(--white);
 }
 
+.week-date-card.selected {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
 .week-date-card.has-items span {
   color: #d7d9df;
 }
