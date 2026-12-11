@@ -51,7 +51,7 @@ function openProductsModule() {
     <div class="module-list">${balancos.length ? balancos.map(balancoResumoHtml).join("") : `<div class="empty-state">Nenhuma contagem criada.</div>`}</div>
     <h3 class="produto-secao">Todos os produtos</h3>
     <div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
-    `<button class="danger" data-action="new-product" type="button">Novo produto</button><button data-action="new-stock-movement" type="button">Nova movimentação</button><button data-action="new-stock-count" type="button">Nova contagem</button>`
+    `<button class="danger" data-action="new-product" type="button">Novo produto</button><button data-action="new-stock-movement" type="button">Nova movimentação</button><button data-action="new-stock-count" type="button">Nova contagem</button><button data-action="generate-low-stock-order" type="button">Pedido do estoque baixo</button>`
   );
   carregarEstoqueRemotoProdutos();
 }
@@ -850,4 +850,166 @@ function escaparHtmlProduto(valor) {
     '"': "&quot;",
     "'": "&#39;",
   })[caractere]);
+}
+
+/* Pedidos de compra: itens avulsos (escolhidos a mao) ou gerados a partir
+   do estoque baixo/zerado. Receber um pedido da entrada no estoque com
+   uma movimentacao rastreavel por item (motivo "Pedido PC-0001").
+   Sem cadastro de fornecedores: o fornecedor e um campo de texto livre
+   no pedido. */
+let poDraftItems = [], poPendingProduct = null, poRemoteLastLoad = 0;
+function purchaseOrderTotal(items){return (items||[]).reduce((s,x)=>s+Number(x.quantity||0)*Number(x.unitCost||0),0)}
+function openPurchaseOrdersModule(){
+  const list=(state.purchaseOrders||[]);
+  showModal("Módulo","Pedidos de compra",
+   `<div class="inventory-strip produto-kpi">
+      <article><span>Abertos</span><strong>${list.filter(p=>p.status==="aberto").length}</strong></article>
+      <article><span>Recebidos</span><strong>${list.filter(p=>p.status==="recebido").length}</strong></article>
+      <article><span>Em aberto (R$)</span><strong>${money(list.filter(p=>p.status==="aberto").reduce((s,p)=>s+purchaseOrderTotal(p.items),0))}</strong></article>
+    </div>
+    <div class="module-list">${list.length?list.map(purchaseOrderRowHtml).join(""):'<div class="empty-state">Nenhum pedido de compra ainda. Crie um pedido avulso ou gere um a partir do estoque baixo.</div>'}</div>`,
+   `<button class="danger" data-action="new-purchase-order" type="button">Novo pedido</button><button data-action="generate-low-stock-order" type="button">Pedido do estoque baixo</button>`,"wide-modal");
+  carregarPedidosRemoto();
+}
+function purchaseOrderRowHtml(p){
+  const statusLabel=p.status==="recebido"?"Recebido":p.status==="cancelado"?"Cancelado":"Aberto";
+  return `<div class="module-item"><div><strong>${escaparHtmlProduto(p.code||"Pedido")} · ${escaparHtmlProduto(p.supplier||"Sem fornecedor")}</strong><span>${p.createdAt?fmtDate(p.createdAt):""} · ${(p.items||[]).length} itens · ${money(purchaseOrderTotal(p.items))} · ${statusLabel}</span></div><div class="module-actions-inline"><button data-action="open-purchase-order" data-id="${p.id}" type="button">Abrir</button>${p.status==="aberto"?`<button data-action="receive-purchase-order" data-id="${p.id}" type="button">Receber</button><button data-action="cancel-purchase-order" data-id="${p.id}" type="button">Cancelar</button>`:""}</div></div>`;
+}
+function openPurchaseOrderForm(prefill){
+  poDraftItems=(prefill?.items||[]).map(x=>({...x}));
+  poPendingProduct=null;
+  showModal("Compras","Novo pedido de compra",
+   `<label class="field"><span>Fornecedor</span><input id="po-supplier" placeholder="Ex: Distribuidora de peças" /></label>
+    <label class="field"><span>Observações (opcional)</span><input id="po-notes" placeholder="Ex: Entrega em até 5 dias" /></label>
+    <h3 class="produto-secao">Adicionar item</h3>
+    <div class="os-sheet-suggest">
+      <div class="form-grid">
+        <label class="field"><span>Produto (busque por código ou nome)</span><input id="po-item-name" placeholder="Ex: Óleo 5W30" autocomplete="off" /></label>
+        <label class="field"><span>Qtd.</span><input id="po-item-qty" type="number" min="1" step="1" value="1" /></label>
+        <label class="field"><span>Custo unit. (R$)</span><input id="po-item-cost" type="number" min="0" step="0.01" placeholder="0,00" /></label>
+      </div>
+      <div class="os-sheet-suggest-list" id="po-item-suggestions"></div>
+    </div>
+    <button class="danger" data-action="po-insert-item" type="button">Inserir item</button>
+    <h3 class="produto-secao">Itens do pedido</h3>
+    <div class="module-list" id="po-items-list"></div>
+    <div class="os-sheet-totals"><span>Total do pedido</span><strong id="po-total">R$ 0,00</strong></div>`,
+   `<button data-action="close-modal" type="button">Cancelar</button><button class="danger" data-action="save-purchase-order" type="button">Salvar pedido</button>`,"wide-modal");
+  renderPoItems();
+}
+function renderPoItems(){
+  const list=$("po-items-list");if(!list)return;
+  list.innerHTML=poDraftItems.length?poDraftItems.map((x,i)=>`<div class="os-sheet-row os-sheet-done"><span>${escaparHtmlProduto(x.productName)}${x.productCode?` · ${escaparHtmlProduto(x.productCode)}`:""}</span><span>${Number(x.quantity||0)} x ${money(Number(x.unitCost||0))}</span><strong>${money(Number(x.quantity||0)*Number(x.unitCost||0))}</strong><button data-action="po-remove-item" data-index="${i}" type="button">Remover</button></div>`).join(""):'<div class="empty-state">Nenhum item inserido ainda.</div>';
+  const t=$("po-total");if(t)t.textContent=money(purchaseOrderTotal(poDraftItems));
+}
+function renderPoProductSuggestions(){
+  const list=$("po-item-suggestions");if(!list)return;
+  const q=norm($("po-item-name")?.value||"");
+  const matches=state.products.filter(p=>!q||norm(p.name).includes(q)||(p.code&&norm(p.code).includes(q))).slice(0,8);
+  list.innerHTML=matches.map(p=>`<button type="button" data-action="po-pick-product" data-product="${p.id}"><strong>${p.code?escaparHtmlProduto(p.code)+" · ":""}${escaparHtmlProduto(p.name)}</strong><span>${money(p.cost||0)} · Estoque ${Number(p.stockQty||0)}</span></button>`).join("");
+  list.classList.toggle("show",matches.length>0);
+}
+function insertPoItem(){
+  const nameEl=$("po-item-name"),qtyEl=$("po-item-qty"),costEl=$("po-item-cost");
+  if(!nameEl||!qtyEl||!costEl)return;
+  const name=nameEl.value.trim();
+  if(!name){toast("Informe o produto");nameEl.focus();return}
+  const qty=Math.trunc(Number(qtyEl.value||""));
+  if(!(qty>0)){toast("Informe uma quantidade maior que zero");qtyEl.focus();return}
+  const prod=poPendingProduct||state.products.find(p=>norm(p.name)===norm(name)||(p.code&&norm(p.code)===norm(name)));
+  const rawCost=(costEl.value||"").trim();
+  let cost=rawCost===""?NaN:Number(rawCost.replace(",","."));
+  if(prod&&!Number.isFinite(cost))cost=Number(prod.cost||0);
+  if(!Number.isFinite(cost)||cost<0){toast("Informe um custo unitário válido");costEl.focus();return}
+  poDraftItems.push({productId:prod?.id||"",productCode:prod?.code||"",productName:prod?.name||name,quantity:qty,unitCost:cost});
+  poPendingProduct=null;nameEl.value="";qtyEl.value="1";costEl.value="";
+  renderPoItems();nameEl.focus();
+}
+async function savePurchaseOrder(){
+  if(!poDraftItems.length){toast("Adicione ao menos um item ao pedido");return}
+  const supplier=$("po-supplier")?.value.trim()||"";
+  const notes=$("po-notes")?.value.trim()||"";
+  state.purchaseOrderSeq=Number(state.purchaseOrderSeq||0)+1;
+  const po={id:`pc${Date.now()}`,dbId:"",code:"PC-"+String(state.purchaseOrderSeq).padStart(4,"0"),supplier,status:"aberto",notes,createdAt:new Date().toISOString(),receivedAt:null,items:poDraftItems.map(x=>({...x}))};
+  state.purchaseOrders=[po,...(state.purchaseOrders||[])].slice(0,100);
+  saveState();
+  let synced=false;
+  if(window.BOAMEC_BACKEND?.enabled&&typeof window.BOAMEC_BACKEND.syncSavePurchaseOrder==="function"){
+    try{const saved=await window.BOAMEC_BACKEND.syncSavePurchaseOrder(po);if(saved&&saved.id){po.dbId=saved.id;saveState();synced=true}}catch(err){console.error("[BOAMEC] Erro ao sincronizar pedido de compra:",err)}
+  }
+  closeModal();
+  openPurchaseOrdersModule();
+  toast(synced?`Pedido ${po.code} criado`:`Pedido ${po.code} criado apenas neste aparelho: não foi possível sincronizar.`);
+}
+function generateLowStockPurchaseOrder(){
+  const baixos=state.products.filter(p=>(p.status||"ativo")==="ativo"&&estoqueBaixo(p));
+  if(!baixos.length){toast("Nenhum produto em estoque baixo.");return}
+  openPurchaseOrderForm({items:baixos.map(p=>({productId:p.id,productCode:p.code||"",productName:p.name,quantity:Math.max(1,minEstoque(p)*2-Number(p.stockQty||0)),unitCost:Number(p.cost||0)}))});
+  toast(`${baixos.length} itens em estoque baixo adicionados ao pedido. Confira as quantidades antes de salvar.`);
+}
+function openPurchaseOrderDetail(id){
+  const p=(state.purchaseOrders||[]).find(x=>String(x.id)===String(id)||String(x.dbId)===String(id));
+  if(!p)return;
+  const statusLabel=p.status==="recebido"?"Recebido":p.status==="cancelado"?"Cancelado":"Aberto";
+  showModal("Compras",`Pedido ${p.code||""}`,
+   `<div class="detail-row"><span>Fornecedor</span><strong>${escaparHtmlProduto(p.supplier||"Sem fornecedor")}</strong></div>
+    <div class="detail-row"><span>Criado em</span><strong>${p.createdAt?fmtDate(p.createdAt):""}</strong></div>
+    <div class="detail-row"><span>Situação</span><strong>${statusLabel}</strong></div>
+    ${p.receivedAt?`<div class="detail-row"><span>Recebido em</span><strong>${fmtDate(p.receivedAt)}</strong></div>`:""}
+    ${p.notes?`<div class="detail-row"><span>Observações</span><strong>${escaparHtmlProduto(p.notes)}</strong></div>`:""}
+    <h3 class="produto-secao">Itens</h3>
+    <div class="module-list">${(p.items||[]).map(x=>`<div class="os-sheet-row os-sheet-done"><span>${escaparHtmlProduto(x.productName)}${x.productCode?` · ${escaparHtmlProduto(x.productCode)}`:""}</span><span>${Number(x.quantity||0)} x ${money(Number(x.unitCost||0))}</span><strong>${money(Number(x.quantity||0)*Number(x.unitCost||0))}</strong></div>`).join("")}</div>
+    <div class="os-sheet-totals"><span>Total do pedido</span><strong>${money(purchaseOrderTotal(p.items))}</strong></div>`,
+   p.status==="aberto"?`<button data-action="close-modal" type="button">Fechar</button><button data-action="cancel-purchase-order" data-id="${p.id}" type="button">Cancelar pedido</button><button class="danger" data-action="receive-purchase-order" data-id="${p.id}" type="button">Receber pedido</button>`:`<button data-action="close-modal" type="button">Fechar</button>`,"wide-modal");
+}
+async function receivePurchaseOrder(id){
+  const p=(state.purchaseOrders||[]).find(x=>String(x.id)===String(id)||String(x.dbId)===String(id));
+  if(!p||p.status!=="aberto")return;
+  let entradas=0;
+  (p.items||[]).forEach(x=>{
+    const prod=state.products.find(pr=>String(pr.id)===String(x.productId)||(x.productCode&&pr.code===x.productCode));
+    if(!prod)return;
+    const novo=Number(prod.stockQty||0)+Number(x.quantity||0);
+    prod.stockQty=novo;entradas++;
+    state.stockMovements=[{id:`m${Date.now()}${entradas}`,dbId:"",productId:prod.id,productCode:prod.code||"",productName:prod.name,type:"entrada",quantity:Number(x.quantity||0),stockAfter:novo,reason:`Pedido ${p.code||""}`,createdAt:new Date().toISOString()},...(state.stockMovements||[])].slice(0,200);
+  });
+  p.status="recebido";p.receivedAt=new Date().toISOString();
+  saveState();
+  if(window.BOAMEC_BACKEND?.enabled){
+    try{if(typeof window.BOAMEC_BACKEND.syncSaveProducts==="function")await window.BOAMEC_BACKEND.syncSaveProducts(state.products)}catch(err){console.error("[BOAMEC] Estoque do pedido nao sincronizado:",err)}
+    try{if(typeof window.BOAMEC_BACKEND.syncSavePurchaseOrder==="function"){const saved=await window.BOAMEC_BACKEND.syncSavePurchaseOrder(p);if(saved&&saved.id){p.dbId=saved.id;saveState()}}}catch(err){console.error("[BOAMEC] Pedido recebido nao sincronizado:",err)}
+  }
+  closeModal();openPurchaseOrdersModule();
+  toast(`Pedido ${p.code||""} recebido: ${entradas} itens entraram no estoque.`);
+}
+async function cancelPurchaseOrder(id){
+  const p=(state.purchaseOrders||[]).find(x=>String(x.id)===String(id)||String(x.dbId)===String(id));
+  if(!p||p.status!=="aberto")return;
+  p.status="cancelado";saveState();
+  if(window.BOAMEC_BACKEND?.enabled&&typeof window.BOAMEC_BACKEND.syncSavePurchaseOrder==="function"){
+    try{await window.BOAMEC_BACKEND.syncSavePurchaseOrder(p)}catch(err){console.error("[BOAMEC] Cancelamento do pedido nao sincronizado:",err)}
+  }
+  closeModal();openPurchaseOrdersModule();toast(`Pedido ${p.code||""} cancelado.`);
+}
+// Carrega pedidos do Supabase e mescla com os locais (dedupe por id do
+// servidor), como os balancos. So recarrega 1x a cada 60 s e so redesenha
+// a lista se o formulario de pedido nao estiver aberto.
+async function carregarPedidosRemoto(){
+  const backend=window.BOAMEC_BACKEND;
+  if(!backend?.enabled)return;
+  if(Date.now()-poRemoteLastLoad<60000)return;
+  poRemoteLastLoad=Date.now();
+  try{
+    const rows=typeof backend.syncListPurchaseOrders==="function"?await backend.syncListPurchaseOrders(20):[];
+    let mudou=false;
+    (rows||[]).forEach(row=>{
+      if((state.purchaseOrders||[]).some(p=>p.dbId===row.id||p.id===row.id))return;
+      state.purchaseOrders=[{id:row.id,dbId:row.id,code:row.codigo||"",supplier:row.fornecedor||"",status:row.status||"aberto",notes:row.observacoes||"",createdAt:row.created_at,receivedAt:row.recebido_em||null,items:(row.pedido_compra_itens||[]).map(it=>({productId:it.produto_id||"",productCode:it.produto_codigo||"",productName:it.produto_nome||"",quantity:Number(it.quantidade||0),unitCost:Number(it.custo_unitario||0)}))},...(state.purchaseOrders||[])];
+      mudou=true;
+    });
+    if(!mudou)return;
+    state.purchaseOrders=(state.purchaseOrders||[]).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))).slice(0,100);
+    saveState();
+    if(!document.getElementById("po-items-list")&&document.getElementById("modal")?.classList.contains("show"))openPurchaseOrdersModule();
+  }catch(err){console.error("[BOAMEC] Falha ao carregar pedidos de compra:",err)}
 }

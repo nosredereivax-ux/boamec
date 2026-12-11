@@ -148,6 +148,8 @@
     syncListStockMovements,
     syncSaveStockCount,
     syncListStockCounts,
+    syncSavePurchaseOrder,
+    syncListPurchaseOrders,
     syncSavePayable,
     uploadProductImage,
     syncSaveAppointment,
@@ -1531,6 +1533,94 @@
       return Array.isArray(data) ? data : [];
     } catch (err) {
       console.error("Falha ao listar balancos de estoque:", err);
+      return [];
+    }
+  }
+
+  // Compras: salva (cria ou atualiza) um pedido de compra com os itens.
+  // Ids locais (pc...) nao existem no banco: insere e devolve a linha
+  // para o chamador adotar o id real. Devolve false em caso de falha.
+  async function syncSavePurchaseOrder(po) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return false;
+    const itens = (po?.items || []).map((it) => ({
+      produto_id: UUID_PATTERN.test(String(it.productId || "")) ? it.productId : null,
+      produto_codigo: it.productCode || null,
+      produto_nome: it.productName || "",
+      quantidade: Number(it.quantity || 0),
+      custo_unitario: Number(it.unitCost || 0)
+    }));
+    try {
+      let pedidoId = po?.dbId || null;
+      if (!pedidoId) {
+        const { data, error } = await client
+          .from("pedidos_compra")
+          .insert({
+            empresa_id: empresaId,
+            codigo: po?.code || "PC",
+            fornecedor: po?.supplier || "",
+            status: po?.status || "aberto",
+            observacoes: po?.notes || "",
+            created_at: po?.createdAt || new Date().toISOString(),
+            recebido_em: po?.receivedAt || null
+          })
+          .select("*")
+          .single();
+        if (error) throw error;
+        pedidoId = data.id;
+      } else {
+        const { error } = await client
+          .from("pedidos_compra")
+          .update({
+            fornecedor: po?.supplier || "",
+            status: po?.status || "aberto",
+            observacoes: po?.notes || "",
+            recebido_em: po?.receivedAt || null
+          })
+          .eq("id", pedidoId)
+          .eq("empresa_id", empresaId);
+        if (error) throw error;
+        const { error: erroApagar } = await client
+          .from("pedido_compra_itens")
+          .delete()
+          .eq("pedido_id", pedidoId);
+        if (erroApagar) throw erroApagar;
+      }
+      if (itens.length) {
+        const { error } = await client
+          .from("pedido_compra_itens")
+          .insert(itens.map((it) => ({ ...it, pedido_id: pedidoId })));
+        if (error) throw error;
+      }
+      const { data, error } = await client
+        .from("pedidos_compra")
+        .select("*, pedido_compra_itens(*)")
+        .eq("id", pedidoId)
+        .single();
+      if (error) throw error;
+      return data;
+    } catch (err) {
+      console.error("Falha ao sincronizar pedido de compra:", err);
+      return false;
+    }
+  }
+
+  // Compras: ultimos pedidos da empresa, com os itens.
+  // Devolve [] em caso de falha — o chamador segue com a lista local.
+  async function syncListPurchaseOrders(limit = 20) {
+    const empresaId = getEmpresaId();
+    if (!empresaId) return [];
+    try {
+      const { data, error } = await client
+        .from("pedidos_compra")
+        .select("*, pedido_compra_itens(*)")
+        .eq("empresa_id", empresaId)
+        .order("created_at", { ascending: false })
+        .limit(Math.max(1, Number(limit) || 20));
+      if (error) throw error;
+      return Array.isArray(data) ? data : [];
+    } catch (err) {
+      console.error("Falha ao listar pedidos de compra:", err);
       return [];
     }
   }
