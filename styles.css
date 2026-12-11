@@ -444,6 +444,163 @@ body.login-active .login-screen {
   height: 18px;
 }
 
+.support-help-button {
+  width: 100%;
+  border: 0;
+  background: #5368e8;
+  font: inherit;
+  cursor: pointer;
+}
+
+.support-hero {
+  display: grid;
+  gap: 4px;
+  padding: 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1e40af, #3b82f6);
+  color: #fff;
+}
+
+.support-hero strong {
+  font-size: 20px;
+}
+
+.support-hero-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.92;
+}
+
+.support-modal h3 {
+  margin: 18px 0 4px;
+  font-size: 16px;
+}
+
+.support-sub {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.support-guides {
+  display: grid;
+  gap: 8px;
+}
+
+.support-guide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.support-guide > span:nth-child(2) {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.support-guide > span:nth-child(2) span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.support-arrow {
+  font-size: 20px;
+  color: var(--muted);
+}
+
+.support-guide-detail {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.support-guide-detail ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+.support-channels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.support-channel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.support-channel > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.support-channel > span:nth-child(2) span {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.support-channel-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.support-channel-icon.whatsapp {
+  background: #dcfce7;
+}
+
+.support-channel-icon.mail {
+  background: #dbeafe;
+}
+
+.support-channel-icon.suggestion {
+  background: #fef3c7;
+}
+
+.support-suggestion {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
 .main-area {
   min-width: 0;
   padding: 28px 30px 40px;
