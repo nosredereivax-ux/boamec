@@ -269,6 +269,38 @@ function openSupport(){
     <div id="support-suggestion-form"></div>
   </div>`,"","wide-modal");
 }
+/* PWA: instalacao do BOAMEC como aplicativo no celular e no computador. */
+let deferredInstallPrompt = null;
+function isIOSDevice(){return /iphone|ipad|ipod/i.test(navigator.userAgent || "") && !window.MSStream;}
+function isAppInstalled(){return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;}
+function updateInstallButton(){
+  const b = $("install-app-button");
+  if(!b) return;
+  const show = !isAppInstalled() && (deferredInstallPrompt || isIOSDevice());
+  b.style.display = show ? "" : "none";
+}
+function setupPwa(){
+  if("serviceWorker" in navigator){
+    window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstallPrompt = e; updateInstallButton(); });
+  window.addEventListener("appinstalled", () => { deferredInstallPrompt = null; updateInstallButton(); toast("BOAMEC instalado!"); });
+  updateInstallButton();
+}
+async function handleInstallApp(){
+  if(deferredInstallPrompt){
+    const promptEvent = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    updateInstallButton();
+    try{ await promptEvent.prompt(); await promptEvent.userChoice; }catch{}
+    return;
+  }
+  if(isIOSDevice()){
+    showModal("Instalar aplicativo", "Instalar no iPhone", `<p>Para instalar o BOAMEC no iPhone, toque em <strong>Compartilhar</strong> no navegador e depois em <strong>Adicionar à Tela de Início</strong>.</p>`, `<button class="primary-button" data-action="close-modal" type="button">Entendi</button>`);
+    return;
+  }
+  toast("Para instalar, abra o menu do navegador e toque em Instalar aplicativo.");
+}
 function showSupportGuide(id){const g=SUPPORT_GUIDES.find(x=>x.id===id);const el=$("support-guide-detail");if(!g||!el)return;el.innerHTML=`<div class="support-guide-detail"><strong>${escHtml(g.title)}</strong><ol>${g.steps.map(s=>`<li>${escHtml(s)}</li>`).join("")}</ol></div>`}
 function openSupportSuggestion(){const el=$("support-suggestion-form");if(!el)return;el.innerHTML=`<div class="support-suggestion"><label class="field"><span>Tipo</span><select id="support-suggestion-type"><option>Sugestão</option><option>Erro</option><option>Dúvida</option></select></label><label class="field"><span>Assunto</span><input id="support-suggestion-subject" placeholder="Ex: Campo de desconto na OS" /></label><label class="field"><span>Mensagem</span><textarea id="support-suggestion-message" rows="4" placeholder="Descreva sua sugestão, o erro ou a dúvida..."></textarea></label><button class="danger" data-action="send-support-suggestion" type="button">Enviar sugestão</button></div>`}
 function sendSupportSuggestion(){
@@ -685,7 +717,7 @@ function bindEvents(){document.addEventListener("click",e=>{const b=e.target.clo
   // handlers — o handler global nao deve intercepta-los (antes caia no
   // toast "Funcao disponivel para teste").
   if(b.closest("#screen-pdv")||[...b.attributes].some(at=>at.name.startsWith("data-produto")))return;
-  if(b.matches("[data-screen]")){setScreen(b.dataset.screen);return}const a=b.dataset.action,id=b.dataset.id;if(a==="login")return;if(a==="google-login"){e.preventDefault();return loginWithGoogle()}if(a==="logout")return logoutUser();if(a==="close-modal")return closeModal();if(a==="new-os"){closeModal();return setScreen("new-os")}if(a==="open-support")return openSupport();if(a==="support-guide")return showSupportGuide(b.dataset.guide);if(a==="support-suggestion")return openSupportSuggestion();if(a==="send-support-suggestion")return sendSupportSuggestion();if(a==="home-order-filter"){state.homeOrderFilter=b.dataset.filter;saveState();return renderHome()}if(a==="view-order")return openOrderModal(id);if(a==="edit-order")return editOrder(id);if(a==="receive-order")return openPaymentModal(id);if(a==="confirm-payment")return receiveOrder(id);if(a==="print-order")return printPreview(id);if(a==="pdf-order")return toast("Use Salvar como PDF na impressao");if(a==="confirm-print")return window.print();if(a==="new-appointment")return openAppointmentForm();if(a==="week-day"){selectedScheduleDate=b.dataset.date;if(document.querySelector("#screen-schedule")?.classList.contains("active"))renderSchedule();else setScreen("schedule");return}if(a==="edit-appointment")return openAppointmentForm(id);if(a==="save-appointment")return saveAppointment(id);if(a==="convert-appointment")return convertAppointmentToOrder(id);if(a==="open-module")return openModule(b.dataset.module);if(a==="select-client"){selectClient(clientById(b.dataset.id)||clientByName(b.dataset.client));return}if(a==="show-new-vehicle")return $("new-vehicle-fields").classList.remove("hidden");if(a==="select-vehicle"){selectedVehicle=selectedClient?.vehicles?.find(v=>v.plate===b.dataset.plate);renderVehiclePick();return renderWizardSummary()}if(a==="select-mechanic"){selectedMechanic=state.mechanics.find(m=>String(m.id)===String(b.dataset.id))||null;return renderMechanicCards()}if(a==="confirm-new-vehicle"){const f=$("os-form").elements;const plate=normPlate(f.newVehiclePlate.value);const owner=plate?findPlateOwner(plate):null;if(owner&&owner.client!==selectedClient){toast(`Placa ${plate} ja cadastrada para ${owner.client.name}.`);return}if(owner){selectedVehicle=owner.vehicle;renderWizardSummary();return toast("Veiculo ja cadastrado neste cliente.")}selectedVehicle={name:f.newVehicleName.value.trim()||"Veiculo",plate:plate||"Sem placa",color:f.newVehicleColor.value.trim()||"Cor nao informada"};
+  if(b.matches("[data-screen]")){setScreen(b.dataset.screen);return}const a=b.dataset.action,id=b.dataset.id;if(a==="login")return;if(a==="google-login"){e.preventDefault();return loginWithGoogle()}if(a==="logout")return logoutUser();if(a==="close-modal")return closeModal();if(a==="new-os"){closeModal();return setScreen("new-os")}if(a==="open-support")return openSupport();if(a==="install-app")return handleInstallApp();if(a==="support-guide")return showSupportGuide(b.dataset.guide);if(a==="support-suggestion")return openSupportSuggestion();if(a==="send-support-suggestion")return sendSupportSuggestion();if(a==="home-order-filter"){state.homeOrderFilter=b.dataset.filter;saveState();return renderHome()}if(a==="view-order")return openOrderModal(id);if(a==="edit-order")return editOrder(id);if(a==="receive-order")return openPaymentModal(id);if(a==="confirm-payment")return receiveOrder(id);if(a==="print-order")return printPreview(id);if(a==="pdf-order")return toast("Use Salvar como PDF na impressao");if(a==="confirm-print")return window.print();if(a==="new-appointment")return openAppointmentForm();if(a==="week-day"){selectedScheduleDate=b.dataset.date;if(document.querySelector("#screen-schedule")?.classList.contains("active"))renderSchedule();else setScreen("schedule");return}if(a==="edit-appointment")return openAppointmentForm(id);if(a==="save-appointment")return saveAppointment(id);if(a==="convert-appointment")return convertAppointmentToOrder(id);if(a==="open-module")return openModule(b.dataset.module);if(a==="select-client"){selectClient(clientById(b.dataset.id)||clientByName(b.dataset.client));return}if(a==="show-new-vehicle")return $("new-vehicle-fields").classList.remove("hidden");if(a==="select-vehicle"){selectedVehicle=selectedClient?.vehicles?.find(v=>v.plate===b.dataset.plate);renderVehiclePick();return renderWizardSummary()}if(a==="select-mechanic"){selectedMechanic=state.mechanics.find(m=>String(m.id)===String(b.dataset.id))||null;return renderMechanicCards()}if(a==="confirm-new-vehicle"){const f=$("os-form").elements;const plate=normPlate(f.newVehiclePlate.value);const owner=plate?findPlateOwner(plate):null;if(owner&&owner.client!==selectedClient){toast(`Placa ${plate} ja cadastrada para ${owner.client.name}.`);return}if(owner){selectedVehicle=owner.vehicle;renderWizardSummary();return toast("Veiculo ja cadastrado neste cliente.")}selectedVehicle={name:f.newVehicleName.value.trim()||"Veiculo",plate:plate||"Sem placa",color:f.newVehicleColor.value.trim()||"Cor nao informada"};
   // A17: o veiculo novo passa a ser salvo no cliente (antes so ficava na
   // memoria do assistente e se perdia).
   if(selectedClient&&!(selectedClient.vehicles||[]).some(v=>normPlate(v.plate)===normPlate(selectedVehicle.plate))){selectedClient.vehicles=[...(selectedClient.vehicles||[]),selectedVehicle];saveClientRecord(selectedClient)}
@@ -758,7 +790,7 @@ $("modal")?.addEventListener("change",e=>{if(e.target.id==="payment-discount-typ
   if(currentStep===4){selectMechanicByIndex(mechanicHighlight);nextWizardStep();return}
   nextWizardStep();
 })}
-function init(){ensureTrial();renderAll();if(stateLoadWarning)toast(stateLoadWarning);bindEvents();const isOAuthCallback=window.location.hash.includes("access_token=")||window.location.search.includes("code=");if(isOAuthCallback){showLogin("Verificando acesso com Google...");
+function init(){ensureTrial();renderAll();if(stateLoadWarning)toast(stateLoadWarning);bindEvents();setupPwa();const isOAuthCallback=window.location.hash.includes("access_token=")||window.location.search.includes("code=");if(isOAuthCallback){showLogin("Verificando acesso com Google...");
   // M22: se o backend nao concluir o callback (desabilitado ou com
   // erro), nao deixa a tela travada em "Verificando...": apos o tempo
   // limite, limpa os tokens da URL e volta ao login com mensagem.
