@@ -1215,14 +1215,21 @@
     if (!empresaId) return false;
 
     try {
-      const { error } = await client.from("mecanicos").upsert({
+      // Edicao (id do banco) atualiza a mesma linha pelo id, para a
+      // renomeacao nao duplicar; novo mecanico usa (empresa_id, nome),
+      // que exige a constraint da migration 0010.
+      const isDbId = /^[0-9a-f-]{36}$/i.test(String(mechanicObj.id || ""));
+      const row = {
         empresa_id: empresaId,
         nome: mechanicObj.name,
         telefone: mechanicObj.phone || "",
         percentual_comissao: mechanicObj.commissionPercent || 20
-      }, { onConflict: "empresa_id,nome" });
+      };
+      const { data, error } = await client.from("mecanicos")
+        .upsert(isDbId ? { ...row, id: mechanicObj.id } : row, { onConflict: isDbId ? "id" : "empresa_id,nome" })
+        .select("id").single();
       if (error) throw error;
-      return true;
+      return data?.id || true;
     } catch (err) {
       console.error("[BOAMEC] Erro ao salvar mecânico no Supabase:", err);
       return false;
