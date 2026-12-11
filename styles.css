@@ -399,7 +399,8 @@ body.login-active .login-screen {
   border-radius: 8px;
   color: var(--white);
   background: var(--red);
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   align-items: center;
   justify-content: center;
   text-decoration: none;
@@ -449,6 +450,7 @@ body.login-active .login-screen {
   border: 0;
   background: #5368e8;
   font: inherit;
+  font-weight: 900;
   cursor: pointer;
 }
 
