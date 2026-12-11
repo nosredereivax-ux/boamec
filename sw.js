@@ -14,8 +14,8 @@ const BOAMEC_CORE = [
   "/produtos-cadastro.js",
   "/supabase-production.js",
   "/config.js",
-  "/icons/icon.svg",
-  "/icons/icon-maskable.svg"
+  "/icons/icone-boamec.svg",
+  "/icons/icone-boamec-maskable.svg"
 ];
 
 self.addEventListener("install", (event) => {
