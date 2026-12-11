@@ -1340,6 +1340,25 @@ body.login-active .login-screen {
   font: inherit;
 }
 
+.os-sheet-entry {
+  display: grid;
+  grid-template-columns: 1fr 120px auto;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.os-sheet-entry input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.os-sheet-done strong {
+  text-align: right;
+}
+
 .os-sheet-totals {
   display: flex;
   align-items: flex-end;
