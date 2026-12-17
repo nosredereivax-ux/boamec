@@ -107,13 +107,52 @@
   /* ─────────────────────────────────────────────
      2. Mapeamento de cargos → permissões padrão
   ───────────────────────────────────────────── */
+  const ALL_PERMISSIONS = [
+    "inicio", "agenda", "os", "clientes", "financeiro", "mecanicos",
+    "produtos", "relatorios", "configuracoes", "usuarios"
+  ];
   const ROLE_PERMISSIONS = {
-    Administrador: ["inicio", "agenda", "os", "clientes", "financeiro", "mecanicos", "produtos", "relatorios", "configuracoes"],
+    Administrador: [...ALL_PERMISSIONS],
     Gerente:       ["inicio", "agenda", "os", "clientes", "financeiro", "mecanicos", "produtos", "relatorios"],
     Mecanico:      ["inicio", "agenda", "os", "clientes"],
     Financeiro:    ["inicio", "financeiro", "relatorios"],
     Atendente:     ["inicio", "agenda", "os", "clientes"],
   };
+  const authLinkType = (() => {
+    try {
+      return new URLSearchParams(String(window.location.hash || "").replace(/^#/, "")).get("type") || "";
+    } catch (_) {
+      return "";
+    }
+  })();
+
+  function normalizePermissions(profile) {
+    if (profile?.cargo === "Administrador") return [...ALL_PERMISSIONS];
+    const stored = Array.isArray(profile?.permissoes)
+      ? profile.permissoes.filter((permission) => ALL_PERMISSIONS.includes(permission))
+      : [];
+    if (stored.length) return [...new Set(stored)];
+    return [...(ROLE_PERMISSIONS[profile?.cargo] || ROLE_PERMISSIONS.Atendente)];
+  }
+
+  function mapUserProfile(profile) {
+    return {
+      id: profile.id,
+      name: profile.nome || "Usuário",
+      role: profile.cargo || "Atendente",
+      email: profile.email || "",
+      permissions: normalizePermissions(profile),
+      status: profile.status || "ativo",
+      invitePending: Boolean(profile.convite_pendente),
+      inviteSentAt: profile.convite_enviado_em || "",
+      inviteAcceptedAt: profile.convite_aceito_em || "",
+      lastLoginAt: profile.ultimo_login || "",
+    };
+  }
+
+  function canManageUsers(profile) {
+    return profile?.status === "ativo" && normalizePermissions(profile).includes("usuarios");
+  }
 
   /* ─────────────────────────────────────────────
      3. Estado interno do backend
@@ -161,6 +200,10 @@
     syncPayCommissions,
     syncSaveCompany,
     syncSaveUser,
+    listUsers,
+    manageUser,
+    completeInvite,
+    pendingPasswordSetup: authLinkType === "invite" || authLinkType === "recovery",
     syncSaveBrand,
     syncDeleteClient,
     syncDeleteVehicle,
@@ -300,6 +343,15 @@
       return { profile: null, company: null, subscription: null };
     }
 
+    if (profile.status !== "ativo") {
+      return {
+        profile,
+        company: null,
+        subscription: null,
+        error: "Seu acesso foi desativado. Procure o administrador da empresa.",
+      };
+    }
+
     const { data: company, error: companyError } = await client
       .from("empresas")
       .select("*")
@@ -331,9 +383,7 @@
   async function applyProfileToAppState(profile, company, subscription) {
     if (!profile) return;
 
-    const permissions = profile.permissoes?.length
-      ? profile.permissoes
-      : ROLE_PERMISSIONS[profile.cargo] || ROLE_PERMISSIONS["Atendente"];
+    const permissions = normalizePermissions(profile);
 
     window.BOAMEC_BACKEND.profile = profile;
     window.BOAMEC_BACKEND.company = company;
@@ -351,16 +401,25 @@
     state.commissions = [];
 
     state.currentUserId = profile.id;
-    state.users = [
-      {
-        id: profile.id,
-        name: profile.nome,
-        role: profile.cargo,
-        email: profile.email,
-        password: "",
-        permissions,
-      },
-    ];
+    state.users = [mapUserProfile(profile)];
+
+    // Quem pode gerenciar usuarios ve a lista real da empresa. Os
+    // demais perfis recebem somente o proprio registro, como a RLS
+    // tambem determina no banco.
+    if (canManageUsers(profile)) {
+      try {
+        const companyUsers = await listUsers();
+        if (companyUsers.length) state.users = companyUsers;
+      } catch (error) {
+        console.warn("[BOAMEC] Não foi possível carregar a lista de usuários:", error);
+      }
+    }
+
+    // Convite e recuperacao chegam com sessao temporaria. O aceite so
+    // e registrado depois que a pessoa define a propria senha.
+    if (!window.BOAMEC_BACKEND.pendingPasswordSetup) {
+      await registerUserAccess(profile);
+    }
 
     if (company) {
       state.brand.name = company.nome_fantasia || "BOAMEC";
@@ -794,7 +853,7 @@
             nome: userName,
             email: user.email || "",
             cargo: "Administrador",
-            permissoes: ["inicio", "agenda", "os", "clientes", "financeiro", "mecanicos", "produtos", "relatorios", "configuracoes"],
+            permissoes: [...ALL_PERMISSIONS],
             status: "ativo",
             criado_por: user.id
           });
@@ -2164,35 +2223,145 @@
     }
   }
 
-  // M6: usuario e marca agora sincronizam — nao foi inventada nenhuma
-  // tabela: a marca vive na empresa (nome_fantasia, logo_url,
-  // cor_primaria) e o usuario na tabela usuarios. syncSaveUser so
-  // atualiza perfis que ja existem no Supabase (id UUID): usuarios
-  // locais (u...) nao tem conta no Auth e nao podem ser criados pelo
-  // cliente — nesses casos devolve "local-only" e app.js avisa. A senha
-  // local nunca e enviada.
-  async function syncSaveUser(userObj) {
-    const empresaId = getEmpresaId();
-    if (!empresaId) return false;
-    if (!UUID_PATTERN.test(String(userObj.id || ""))) return "local-only";
+  async function registerUserAccess(profile) {
     try {
-      const patch = {
-        nome: userObj.name || "",
-        permissoes: userObj.permissions?.length ? userObj.permissions : ["inicio"]
-      };
-      const allowedRoles = ["Administrador", "Gerente", "Mecanico", "Financeiro", "Atendente"];
-      if (allowedRoles.includes(userObj.role)) patch.cargo = userObj.role;
-      const { error } = await client
-        .from("usuarios")
-        .update(patch)
-        .eq("empresa_id", empresaId)
-        .eq("id", userObj.id);
-      if (error) throw error;
+      const { error } = await client.rpc("registrar_acesso_usuario");
+      if (error) {
+        // Antes da migration 202612170012 a RPC ainda nao existe. O
+        // login continua funcionando e o aceite passa a ser registrado
+        // assim que a migration for aplicada.
+        console.warn("[BOAMEC] Não foi possível registrar o acesso do usuário:", error.message || error);
+        return false;
+      }
+      if (profile) {
+        profile.convite_pendente = false;
+        profile.ultimo_login = new Date().toISOString();
+        const current = state.users.find((user) => user.id === profile.id);
+        if (current) {
+          current.invitePending = false;
+          current.lastLoginAt = profile.ultimo_login;
+        }
+      }
       return true;
-    } catch (err) {
-      console.error("[BOAMEC] Erro ao salvar usuario no Supabase:", err);
+    } catch (error) {
+      console.warn("[BOAMEC] Não foi possível registrar o acesso do usuário:", error);
       return false;
     }
+  }
+
+  async function listUsers() {
+    const profile = window.BOAMEC_BACKEND.profile;
+    const empresaId = getEmpresaId();
+    if (!profile || !empresaId) return [];
+    if (!canManageUsers(profile)) return [mapUserProfile(profile)];
+
+    const columns = "id,empresa_id,nome,email,cargo,permissoes,status,convite_pendente,convite_enviado_em,convite_aceito_em,ultimo_login";
+    let { data, error } = await client
+      .from("usuarios")
+      .select(columns)
+      .eq("empresa_id", empresaId)
+      .order("nome", { ascending: true });
+
+    if (error && /convite_pendente|convite_enviado_em|convite_aceito_em/i.test(error.message || "")) {
+      const fallback = await client
+        .from("usuarios")
+        .select("id,empresa_id,nome,email,cargo,permissoes,status,ultimo_login")
+        .eq("empresa_id", empresaId)
+        .order("nome", { ascending: true });
+      data = fallback.data;
+      error = fallback.error;
+    }
+
+    if (error) {
+      throw new Error("Não foi possível carregar os usuários da empresa. Verifique a conexão e tente novamente.");
+    }
+
+    const users = (data || []).map(mapUserProfile);
+    if (!users.some((user) => user.id === profile.id)) users.unshift(mapUserProfile(profile));
+    return users;
+  }
+
+  async function manageUser(action, payload = {}) {
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (sessionError || !accessToken) {
+      throw new Error("Sua sessão expirou. Entre novamente e tente outra vez.");
+    }
+
+    let response;
+    try {
+      response = await fetch("/api/usuarios/gerenciar", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ acao: action, ...payload }),
+      });
+    } catch (_) {
+      throw new Error("Não foi possível falar com o servidor. Verifique a conexão e tente novamente.");
+    }
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        result.error ||
+          "O convite de usuários ainda não foi ativado no servidor. Confira a migration e as variáveis da Vercel."
+      );
+    }
+
+    const profile = window.BOAMEC_BACKEND.profile;
+    if (profile && result.user?.id === profile.id) {
+      profile.nome = result.user.nome;
+      profile.cargo = result.user.cargo;
+      profile.permissoes = result.user.permissoes;
+      profile.status = result.user.status;
+      profile.convite_pendente = result.user.convite_pendente;
+    }
+
+    try {
+      const users = await listUsers();
+      if (users.length) state.users = users;
+    } catch (_) {
+      if (result.user) {
+        const mapped = mapUserProfile(result.user);
+        state.users = state.users.filter((user) => user.id !== mapped.id);
+        state.users.push(mapped);
+        state.users.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      }
+    }
+    if (typeof saveState === "function") saveState();
+    return result;
+  }
+
+  async function completeInvite(password) {
+    const { error } = await client.auth.updateUser({ password });
+    if (error) {
+      const detail = String(error.message || "").toLowerCase();
+      if (detail.includes("password") || detail.includes("weak")) {
+        throw new Error("A senha não atende aos requisitos. Escolha uma senha mais forte.");
+      }
+      throw new Error("Não foi possível definir sua senha agora. Tente novamente.");
+    }
+    window.BOAMEC_BACKEND.pendingPasswordSetup = false;
+    await registerUserAccess(window.BOAMEC_BACKEND.profile);
+    return true;
+  }
+
+  // Compatibilidade com chamadas antigas: atualizar usuario agora passa
+  // pelo endpoint seguro. Nunca cria um usuario local sem conta real.
+  async function syncSaveUser(userObj) {
+    if (!UUID_PATTERN.test(String(userObj?.id || ""))) {
+      throw new Error("Convide o usuário pelo e-mail para criar um acesso real ao sistema.");
+    }
+    const result = await manageUser("atualizar", {
+      id: userObj.id,
+      nome: userObj.name,
+      cargo: userObj.role,
+      permissoes: userObj.permissions,
+      status: userObj.status || "ativo",
+    });
+    return result.user;
   }
 
   async function syncSaveBrand(brandObj) {

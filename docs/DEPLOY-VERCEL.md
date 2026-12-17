@@ -26,14 +26,15 @@ Configure em Project Settings > Environment Variables:
 
 ```text
 BOAMEC_ENV=production
-BOAMEC_APP_URL=https://app.boamec.com.br
-SUPABASE_URL=https://seu-projeto.supabase.co
-SUPABASE_ANON_KEY=sua-chave-anon-publica
-BOAMEC_PRIMARY_DOMAIN=boamec.com.br
-BOAMEC_APP_DOMAIN=app.boamec.com.br
+BOAMEC_APP_URL=https://boamec.boasolucoesdigitais.com.br
+NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sua-chave-anon-publica
+SUPABASE_SERVICE_ROLE_KEY=sua-chave-service-role-secreta
 ```
 
-Nao coloque `SUPABASE_SERVICE_ROLE_KEY` no frontend publico.
+`SUPABASE_SERVICE_ROLE_KEY` deve existir somente nas variaveis de ambiente do servidor na Vercel. Ela e usada pelo endpoint `api/usuarios/gerenciar.js` para enviar convites pelo Supabase Auth. Nunca coloque essa chave no frontend publico, nunca use prefixo `NEXT_PUBLIC_` nela e nunca envie o valor no chat.
+
+O endpoint tambem aceita `SUPABASE_URL` no lugar de `NEXT_PUBLIC_SUPABASE_URL` e `SUPABASE_ANON_KEY` no lugar de `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Depois de criar ou alterar variaveis, faca um novo deploy.
 
 ## 4. Deploy automatico
 
@@ -67,3 +68,4 @@ Checklist:
 - Confirmar que o usuario tem registro em `public.usuarios`.
 - Confirmar que assinatura trial esta ativa.
 - Testar clientes, OS, financeiro, agenda e produtos.
+- Como administrador, abrir Menu > Usuarios, convidar um e-mail de teste e confirmar que a pessoa define a propria senha e entra na mesma empresa somente com os modulos liberados.

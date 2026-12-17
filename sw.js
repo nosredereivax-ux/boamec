@@ -3,7 +3,7 @@
    - so guarda arquivos estaticos do proprio dominio (css, js, imagens);
    - nunca guarda requisicoes ao Supabase, a APIs externas ou com metodo diferente de GET;
    - navegacao usa rede primeiro e so usa o cache quando nao ha internet. */
-const BOAMEC_CACHE = "boamec-v2";
+const BOAMEC_CACHE = "boamec-v3";
 const BOAMEC_CORE = [
   "/",
   "/index.html",

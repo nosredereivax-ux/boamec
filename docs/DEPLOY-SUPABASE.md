@@ -35,9 +35,9 @@ supabase db push
 
 Em Authentication > URL Configuration:
 
-- Site URL: `https://app.boamec.com.br`
+- Site URL: `https://boamec.boasolucoesdigitais.com.br`
 - Redirect URLs:
-  - `https://app.boamec.com.br`
+  - `https://boamec.boasolucoesdigitais.com.br`
   - `https://*.vercel.app`
   - `http://localhost:8080`
 
@@ -67,3 +67,14 @@ No Supabase:
 - Defina retencao minima de 30 dias.
 
 Para operacao comercial, use ao menos o plano que ofereca backup adequado para producao.
+
+## 7. Convites de usuarios da mesma empresa
+
+Para ativar o modulo Usuarios:
+
+1. Aplique `supabase/migrations/202612170012_usuarios_convites_permissoes.sql` no SQL Editor ou com `supabase db push`.
+2. Em Authentication > URL Configuration, confirme a Site URL e a Redirect URL `https://boamec.boasolucoesdigitais.com.br`.
+3. Na Vercel, confirme `BOAMEC_APP_URL=https://boamec.boasolucoesdigitais.com.br` e `SUPABASE_SERVICE_ROLE_KEY` somente no servidor.
+4. Faca um novo deploy depois de alterar variaveis de ambiente.
+
+O administrador convida pelo Menu > Usuarios. A pessoa recebe o e-mail do Supabase Auth, define a propria senha e entra na mesma empresa com as permissoes escolhidas. A permissao `usuarios` controla quem pode gerenciar acessos. A permissao `configuracoes` continua controlando os dados da empresa.

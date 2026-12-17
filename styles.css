@@ -2685,6 +2685,49 @@ body.login-active .login-screen {
   font-weight: 800;
 }
 
+.user-item {
+  align-items: flex-start;
+}
+
+.user-item-main {
+  min-width: 0;
+}
+
+.user-item-main span {
+  overflow-wrap: anywhere;
+}
+
+.user-status {
+  width: fit-content;
+  margin-top: 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.module-item .user-status.active {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.module-item .user-status.pending {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.module-item .user-status.inactive {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.user-form-error {
+  min-height: 20px;
+  margin: 12px 0 0;
+  color: var(--red);
+  font-weight: 800;
+}
+
 .module-actions-inline {
   display: flex;
   flex-wrap: wrap;
