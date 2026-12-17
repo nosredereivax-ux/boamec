@@ -127,9 +127,11 @@ async function readJson(response) {
 }
 
 function createSupabaseAdmin({ supabaseUrl, anonKey, serviceKey }) {
+  // Chaves novas do Supabase (sb_secret_) nao sao JWT: vao so no apikey.
+  // A chave legada service_role (JWT) continua nos dois cabecalhos.
   const serviceHeaders = {
     apikey: serviceKey,
-    Authorization: `Bearer ${serviceKey}`,
+    ...(serviceKey.startsWith("sb_") ? {} : { Authorization: `Bearer ${serviceKey}` }),
     "Content-Type": "application/json",
   };
 

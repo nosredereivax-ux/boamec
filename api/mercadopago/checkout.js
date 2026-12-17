@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     profileUrl.searchParams.set("id", `eq.${user.id}`);
     profileUrl.searchParams.set("select", "empresa_id,email");
     const profileResponse = await fetch(profileUrl, {
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+      headers: { apikey: serviceKey, ...(serviceKey.startsWith('sb_') ? {} : { Authorization: `Bearer ${serviceKey}` }) },
     });
     if (!profileResponse.ok) return send(res, 502, { error: "Não foi possível validar a empresa." });
     const profiles = await profileResponse.json();

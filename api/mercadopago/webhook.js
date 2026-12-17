@@ -52,7 +52,7 @@ export default async function handler(req, res) {
     // no projeto, o select/patch sem a coluna continua funcionando.
     const headers = {
       apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
+      ...(serviceKey.startsWith('sb_') ? {} : { Authorization: `Bearer ${serviceKey}` }),
       "Content-Type": "application/json",
       Prefer: "return=representation",
     };
@@ -73,13 +73,13 @@ export default async function handler(req, res) {
     existingUrl.searchParams.set("select", "id,data_inicio,status,plano,gateway_payment_id");
     existingUrl.searchParams.set("order", "data_inicio.desc");
     let existingResponse = await fetch(existingUrl, {
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+      headers: { apikey: serviceKey, ...(serviceKey.startsWith('sb_') ? {} : { Authorization: `Bearer ${serviceKey}` }) },
     });
     if (!existingResponse.ok) {
       // Fallback: migration da coluna gateway_payment_id ainda nao aplicada.
       existingUrl.searchParams.set("select", "id,data_inicio,status,plano");
       existingResponse = await fetch(existingUrl, {
-        headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+        headers: { apikey: serviceKey, ...(serviceKey.startsWith('sb_') ? {} : { Authorization: `Bearer ${serviceKey}` }) },
       });
     }
     if (!existingResponse.ok) return response(res, 502, { error: "Não foi possível verificar a assinatura atual." });
