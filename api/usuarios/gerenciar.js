@@ -457,6 +457,12 @@ export default async function handler(req, res) {
 
     if (action === "convidar") {
       const input = readUserInput(body, { requireEmail: true });
+      if (input.email === cleanEmail(authUser.email) || input.email === cleanEmail(caller.email)) {
+        throw new RequestError(
+          409,
+          "Este é o e-mail do seu próprio acesso. Use o e-mail da pessoa que vai entrar na empresa."
+        );
+      }
       const existing = await admin.getProfileByEmail(input.email);
 
       if (existing && existing.empresa_id !== caller.empresa_id) {
@@ -518,6 +524,37 @@ export default async function handler(req, res) {
         cargo: input.cargo,
       });
 
+      const profileAfterInvite = await admin.getProfileById(invited.id);
+      if (profileAfterInvite?.id === caller.id) {
+        throw new RequestError(
+          409,
+          "Este é o e-mail do seu próprio acesso. Use o e-mail da pessoa que vai entrar na empresa."
+        );
+      }
+      if (profileAfterInvite) {
+        if (profileAfterInvite.empresa_id !== caller.empresa_id) {
+          throw new RequestError(
+            409,
+            "Este e-mail já está vinculado a outra empresa e não pode ser convidado para esta conta."
+          );
+        }
+        const updated = await admin.updateProfile(profileAfterInvite.id, caller.empresa_id, {
+          nome: input.nome,
+          cargo: input.cargo,
+          permissoes: input.permissoes,
+          status: "ativo",
+          convite_pendente: true,
+          convite_enviado_em: new Date().toISOString(),
+          editado_por: caller.id,
+          editado_em: new Date().toISOString(),
+        });
+        return send(res, 200, {
+          ok: true,
+          message: "Convite reenviado e permissões atualizadas.",
+          user: publicUser(updated),
+        });
+      }
+
       let created;
       try {
         created = await admin.insertProfile({
@@ -535,7 +572,9 @@ export default async function handler(req, res) {
           editado_em: new Date().toISOString(),
         });
       } catch (error) {
-        await admin.deleteAuthUser(invited.id);
+        // Nunca apaga a conta Auth aqui: se o convite retornou um usuário
+        // que já existia, apagar poderia remover um acesso válido. Uma nova
+        // tentativa encontra o perfil e conclui o vínculo com segurança.
         throw error;
       }
 
