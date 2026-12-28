@@ -50,7 +50,7 @@ function openProductsModule() {
     <h3 class="produto-secao">Balanços de estoque</h3>
     <div class="module-list">${balancos.length ? balancos.map(balancoResumoHtml).join("") : `<div class="empty-state">Nenhuma contagem criada.</div>`}</div>
     <h3 class="produto-secao">Todos os produtos</h3>
-    <div class="module-list">${state.products.map(produtoResumoHtml).join("")}</div>`,
+    <div class="module-list">${state.products.slice(0,100).map(produtoResumoHtml).join("")}</div>`,
     `<button class="danger" data-action="new-product" type="button">Novo produto</button><button data-action="new-stock-movement" type="button">Nova movimentação</button><button data-action="new-stock-count" type="button">Nova contagem</button><button data-action="generate-low-stock-order" type="button">Pedido do estoque baixo</button>`
   );
   carregarEstoqueRemotoProdutos();

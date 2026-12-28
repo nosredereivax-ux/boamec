@@ -635,23 +635,15 @@
       };
     }
 
-    const { data: company, error: companyError } = await client
-      .from("empresas")
-      .select("*")
-      .eq("id", profile.empresa_id)
-      .single();
+    const [{ data: company, error: companyError }, { data: subscriptions, error: subsError }] = await Promise.all([
+      client.from("empresas").select("*").eq("id", profile.empresa_id).single(),
+      client.from("assinaturas").select("*").eq("empresa_id", profile.empresa_id).order("data_fim", { ascending: false }).limit(1),
+    ]);
 
     if (companyError || !company) {
       console.error("[BOAMEC] Erro ao carregar empresa:", companyError);
       return { profile, company: null, subscription: null, error: "Não foi possível carregar os dados da empresa. Verifique a conexão e tente novamente." };
     }
-
-    const { data: subscriptions, error: subsError } = await client
-      .from("assinaturas")
-      .select("*")
-      .eq("empresa_id", profile.empresa_id)
-      .order("data_fim", { ascending: false })
-      .limit(1);
 
     if (subsError) {
       console.error("[BOAMEC] Erro ao carregar assinatura:", subsError);
@@ -672,7 +664,7 @@
     window.BOAMEC_BACKEND.company = company;
     window.BOAMEC_BACKEND.subscription = subscription;
 
-    await linkReferralIfNeeded(profile);
+    const _referralPromise = linkReferralIfNeeded(profile).catch(()=>{});
 
     // C9: troca de conta nao pode vazar dados. Zera todas as listas antes de
     // carregar os dados da nova empresa: loadAllData so substituia listas
@@ -691,20 +683,17 @@
     // Quem pode gerenciar usuarios ve a lista real da empresa. Os
     // demais perfis recebem somente o proprio registro, como a RLS
     // tambem determina no banco.
+    // Lista de usuarios, registro de acesso e indicacao em paralelo,
+    // sem bloquear a abertura um atras do outro.
+    const _extras = [];
     if (canManageUsers(profile)) {
-      try {
-        const companyUsers = await listUsers();
-        if (companyUsers.length) state.users = companyUsers;
-      } catch (error) {
-        console.warn("[BOAMEC] Não foi possível carregar a lista de usuários:", error);
-      }
+      _extras.push(listUsers().then(companyUsers=>{ if (companyUsers.length) state.users = companyUsers; }).catch(error=>{ console.warn("[BOAMEC] Não foi possível carregar a lista de usuários:", error); }));
     }
-
-    // Convite e recuperacao chegam com sessao temporaria. O aceite so
-    // e registrado depois que a pessoa define a propria senha.
     if (!window.BOAMEC_BACKEND.pendingPasswordSetup) {
-      await registerUserAccess(profile);
+      _extras.push(Promise.resolve(registerUserAccess(profile)).catch(()=>{}));
     }
+    _extras.push(_referralPromise);
+    await Promise.all(_extras);
 
     if (company) {
       state.brand.name = company.nome_fantasia || "BOAMEC";
@@ -1460,9 +1449,21 @@
     if (!empresaId) return;
 
     try {
+      // Consultas em paralelo: antes eram 7 idas sequenciais ao servidor
+      // e a tela so abria depois da ultima. Agora vale o tempo da mais lenta.
+      const [
+        { data: clientsData }, { data: mecsData }, { data: prodsData },
+        { data: apptsData }, { data: osData }, { data: finData }, { data: comsData },
+      ] = await Promise.all([
+        client.from("clientes").select("*, veiculos(*)").eq("empresa_id", empresaId).limit(1000),
+        client.from("mecanicos").select("*").eq("empresa_id", empresaId).limit(1000),
+        client.from("produtos").select("*").eq("empresa_id", empresaId).limit(1000),
+        client.from("agenda").select("*").eq("empresa_id", empresaId).limit(1000),
+        client.from("ordens_servico").select("*, os_itens(*)").eq("empresa_id", empresaId).order("numero", { ascending: false }).limit(1000),
+        client.from("financeiro_movimentacoes").select("*").eq("empresa_id", empresaId).eq("tipo", "pagar").limit(1000),
+        client.from("comissoes").select("*, ordens_servico(numero)").eq("empresa_id", empresaId).limit(1000),
+      ]);
       // 1. Clientes & Veículos
-      // M5: filtro por empresa e limite — antes dependia 100% do RLS.
-      const { data: clientsData } = await client.from("clientes").select("*, veiculos(*)").eq("empresa_id", empresaId).limit(1000);
       if (clientsData && clientsData.length > 0) {
         state.clients = clientsData.map(c => ({
           id: c.id,
@@ -1479,7 +1480,6 @@
       } else { state.clients = []; }
 
       // 2. Mecânicos
-      const { data: mecsData } = await client.from("mecanicos").select("*").eq("empresa_id", empresaId).limit(1000);
       if (mecsData && mecsData.length > 0) {
         state.mechanics = mecsData.map(m => ({
           id: m.id,
@@ -1490,13 +1490,11 @@
       } else { state.mechanics = []; }
 
       // 3. Produtos
-      const { data: prodsData } = await client.from("produtos").select("*").eq("empresa_id", empresaId).limit(1000);
       if (prodsData && prodsData.length > 0) {
         state.products = prodsData.map(mapearProdutoDoBanco);
       } else { state.products = []; }
 
       // 4. Agenda
-      const { data: apptsData } = await client.from("agenda").select("*").eq("empresa_id", empresaId).limit(1000);
       if (apptsData && apptsData.length > 0) {
         state.appointments = apptsData.map(a => ({
           id: a.id,
@@ -1513,7 +1511,6 @@
       } else { state.appointments = []; }
 
       // 5. Ordens de Serviço & Itens
-      const { data: osData } = await client.from("ordens_servico").select("*, os_itens(*)").eq("empresa_id", empresaId).order("numero", { ascending: false }).limit(1000);
       if (osData && osData.length > 0) {
         let maxSeq = 0;
         state.orders = osData.map(o => {
@@ -1593,7 +1590,6 @@
       } else { state.orders = []; }
 
       // 6. Contas a Pagar
-      const { data: finData } = await client.from("financeiro_movimentacoes").select("*").eq("empresa_id", empresaId).eq("tipo", "pagar").limit(1000);
       if (finData && finData.length > 0) {
         state.payables = finData.map(p => ({
           id: p.id,
@@ -1608,7 +1604,6 @@
       } else { state.payables = []; }
 
       // 7. Comissões
-      const { data: comsData } = await client.from("comissoes").select("*, ordens_servico(numero)").eq("empresa_id", empresaId).limit(1000);
       if (comsData && comsData.length > 0) {
         state.commissions = comsData.map(c => ({
           id: c.id,
