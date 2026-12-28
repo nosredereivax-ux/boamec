@@ -3575,3 +3575,313 @@ body.login-active .login-screen {
   gap: 8px;
   margin-bottom: 14px;
 }
+
+/* Indique e Ganhe */
+.referral-signup-banner {
+  padding: 12px 14px;
+  border: 1px solid rgba(19, 168, 91, 0.35);
+  border-radius: 8px;
+  background: rgba(19, 168, 91, 0.1);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.referral-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.referral-intro,
+.referral-rules,
+.referral-note {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.referral-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.referral-summary article {
+  min-height: 112px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--white);
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+}
+
+.referral-summary span,
+.referral-summary small {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.referral-summary strong {
+  font-size: 24px;
+  letter-spacing: 0;
+}
+
+.referral-progress {
+  height: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.referral-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 220ms ease;
+}
+
+.referral-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.referral-step {
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--muted);
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.referral-step.done {
+  border-color: rgba(19, 168, 91, 0.45);
+  background: rgba(19, 168, 91, 0.1);
+  color: var(--ink);
+}
+
+.referral-step span {
+  color: var(--green);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.referral-link-field {
+  margin: 0;
+}
+
+.referral-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.referral-actions button {
+  min-height: 50px;
+}
+
+@media (max-width: 760px) {
+  .referral-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .referral-steps {
+    grid-template-columns: repeat(5, minmax(58px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .referral-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+#referral-menu-card[hidden] {
+  display: none;
+}
+
+/* OS em uma tela so, igual ao talao: letras e campos maiores, poucos
+   botoes, pensado para quem lancava no Excel. */
+.talao-card {
+  padding: 20px;
+}
+.talao-card .field span {
+  font-size: 15px;
+}
+.talao-card .field input,
+.talao-card .field select,
+.talao-card .field textarea {
+  min-height: 58px;
+  font-size: 19px;
+}
+.talao-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+}
+.talao-wide {
+  grid-column: span 1;
+}
+.talao-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.talao-suggestions:empty {
+  display: none;
+}
+.talao-suggest-label {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+.talao-chip {
+  display: grid;
+  gap: 1px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: 17px;
+}
+.talao-chip span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.talao-section {
+  margin: 26px 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px 8px 0 0;
+  background: var(--soft);
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.talao-head,
+.talao-row {
+  display: grid;
+  grid-template-columns: 1fr 170px 48px;
+  gap: 0;
+}
+.talao-head span {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+.talao-head span + span {
+  border-left: 0;
+  text-align: right;
+}
+.talao-row input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  outline: 0;
+  color: var(--ink);
+  background: var(--white);
+  font-size: 19px;
+}
+.talao-row .talao-item-value {
+  border-left: 0;
+  text-align: right;
+}
+.talao-row input:focus {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 2px rgba(242, 31, 47, 0.25);
+}
+.talao-remove {
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-left: 0;
+  background: var(--white);
+  color: var(--muted);
+  font-size: 24px;
+  cursor: pointer;
+}
+.talao-add {
+  margin-top: 12px;
+  min-height: 54px;
+  font-size: 17px;
+}
+.talao-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.talao-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 24px 0 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+}
+.talao-discount {
+  max-width: 190px;
+  margin-bottom: 0;
+}
+.talao-total-lines {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+  font-size: 18px;
+}
+.talao-grand {
+  font-size: 26px;
+  font-weight: 900;
+}
+.talao-actions {
+  position: sticky;
+  bottom: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  margin-top: 18px;
+}
+.talao-save,
+.talao-print {
+  min-height: 68px;
+  font-size: 21px;
+  font-weight: 900;
+}
+@media (max-width: 720px) {
+  .talao-card {
+    padding: 14px;
+  }
+  .talao-top {
+    grid-template-columns: 1fr;
+  }
+  .talao-head,
+  .talao-row {
+    grid-template-columns: 1fr 118px 44px;
+  }
+  .talao-actions {
+    grid-template-columns: 1fr;
+  }
+}

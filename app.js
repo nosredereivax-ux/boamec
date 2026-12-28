@@ -2,7 +2,7 @@ const STORE_KEY="boamec-production-state-v3";
 const SESSION_KEY="oficina-premium-session";
 const SESSION_MAX_AGE_MS=30*24*60*60*1000;
 const whatsappIconPath="./assets/whatsapp-icon.svg";
-const icons={cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>',home:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m3 10 9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',search:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',wallet:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 7h18v13H3z"/><path d="M16 12h5v4h-5z"/></svg>',menu:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>',clipboard:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 4h6l1 2h3v15H5V6h3z"/></svg>',check:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m20 6-11 11-5-5"/></svg>',"user-check":'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-5"/></svg>',user:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',car:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12 7 6h10l2 6"/><path d="M3 12h18v7H3z"/></svg>',wrench:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 7a5 5 0 0 0 6 6L11 22l-5-5 9-9Z"/></svg>',box:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m3 7 9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>',chart:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 16v-5"/><path d="M12 16V8"/></svg>',"arrow-left":'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>',save:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 3h12l2 2v16H5z"/></svg>',printer:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 9V3h12v6"/><path d="M6 17H4v-6h16v6h-2"/></svg>',file:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/></svg>',calendar:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M7 2v4"/><path d="M17 2v4"/><path d="M4 9h16"/><path d="M5 5h14a2 2 0 0 1 2 2v13H3V7a2 2 0 0 1 2-2Z"/></svg>',logout:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M21 3v18h-8"/></svg>',message:`<img src="${whatsappIconPath}" alt="" />`,mail:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',lightbulb:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10c.8.8 1 1.6 1 3h6c0-1.4.2-2.2 1-3a6 6 0 0 0-4-10Z"/></svg>'};
+const icons={cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>',home:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m3 10 9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',search:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',plus:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',wallet:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 7h18v13H3z"/><path d="M16 12h5v4h-5z"/></svg>',menu:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg>',clipboard:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 4h6l1 2h3v15H5V6h3z"/></svg>',check:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m20 6-11 11-5-5"/></svg>',"user-check":'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-5"/></svg>',user:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',car:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12 7 6h10l2 6"/><path d="M3 12h18v7H3z"/></svg>',wrench:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 7a5 5 0 0 0 6 6L11 22l-5-5 9-9Z"/></svg>',box:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m3 7 9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>',chart:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 16v-5"/><path d="M12 16V8"/></svg>',"arrow-left":'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>',save:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 3h12l2 2v16H5z"/></svg>',printer:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 9V3h12v6"/><path d="M6 17H4v-6h16v6h-2"/></svg>',file:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/></svg>',calendar:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M7 2v4"/><path d="M17 2v4"/><path d="M4 9h16"/><path d="M5 5h14a2 2 0 0 1 2 2v13H3V7a2 2 0 0 1 2-2Z"/></svg>',logout:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M21 3v18h-8"/></svg>',message:`<img src="${whatsappIconPath}" alt="" />`,mail:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',gift:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>',lightbulb:'<svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10c.8.8 1 1.6 1 3h6c0-1.4.2-2.2 1-3a6 6 0 0 0-4-10Z"/></svg>'};
 const $=id=>document.getElementById(id);const money=v=>Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});const norm=v=>String(v||"").trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();const escAttr=v=>String(v||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");const escHtml=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));function parseValorBR(raw){const t=String(raw??"").trim();if(!t)return 0;const n=t.includes(",")?t.replace(/\./g,"").replace(",","."):t;return Number(n)}
 function localDateStr(d){return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}function dateInput(d=0){const x=new Date();x.setDate(x.getDate()+d);return localDateStr(x)}function fmtDate(v){try{return new Date(v).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}catch{return"Agora"}}
 const initialState={sequence:0,currentUserId:"",homeOrderFilter:"progress",financeTab:"receivable",financeCommissionFilter:"pending",commissionMechanicFilter:"all",reportArea:"sales",reportId:"orders",security:{trialStartedAt:"",trialDays:7},brand:{name:"BOAMEC",logo:"",primary:"#5368e8"},company:{legalName:"",tradeName:"BOAMEC",personType:"PJ",cnpj:"",cpf:"",stateRegistration:"",phone:"",whatsapp:"",email:"",address:"",street:"",number:"",complement:"",district:"",city:"",state:"",zip:"",logo:"",pixKey:"",pixKeyType:"",paymentMethods:["Pix","Dinheiro","Cartao de credito","Cartao de debito"],footer:"*** AGRADECEMOS A PREFERENCIA ***"},users:[],mechanics:[],clients:[],products:[],stockMovements:[],stockCounts:[],purchaseOrders:[],purchaseOrderSeq:0,appointments:[],orders:[],payables:[],commissions:[]};
@@ -19,7 +19,7 @@ function loadState(){const parseRaw=raw=>{try{const v=JSON.parse(raw||"null");re
   // filtram por statusKey.
   (st.orders||[]).forEach(o=>{if(o&&!o.statusKey&&o.status)o.statusKey=statusKeyFromStatus(o.status)});return st};const raw=parseRaw(localStorage.getItem(STORE_KEY));if(raw!=="__corrupt__")return build(raw);const bak=parseRaw(localStorage.getItem(BACKUP_KEY));if(bak!=="__corrupt__"){stateLoadWarning="Os dados salvos estavam corrompidos; restauramos o backup automatico. Confira se esta tudo certo.";return build(bak)}stateLoadWarning="Os dados salvos estavam corrompidos e nao havia backup valido; comecamos com os dados padrao.";return structuredClone(initialState)}
 function saveState(){try{const raw=JSON.stringify(state);localStorage.setItem(STORE_KEY,raw);try{localStorage.setItem(BACKUP_KEY,raw)}catch{}}catch(err){console.error("[BOAMEC] Falha ao salvar dados locais:",err);try{toast("Nao foi possivel salvar os dados neste aparelho (armazenamento cheio ou indisponivel).")}catch{}}}let state=loadState(),currentStep=0,selectedClient=null,selectedVehicle=null,selectedMechanic=null,paymentFilter="all",reportPayableRange=null,reportStart="",reportEnd="",convertingAppointmentId=null,wizardItems=[],editingOrderId=null,clientHighlight=0,vehicleHighlight=0,mechanicHighlight=0,clientFormContext="module";
-function renderIcons(scope=document){scope.querySelectorAll("[data-icon]").forEach(el=>{if(icons[el.dataset.icon])el.innerHTML=icons[el.dataset.icon]})}function currentUser(){return state.users.find(u=>u.id===state.currentUserId)||state.users[0]}function applyBrand(){document.documentElement.style.setProperty("--red",state.brand.primary||"#5368e8");document.documentElement.style.setProperty("--red-dark",state.brand.primary||"#5368e8");document.querySelectorAll(".brand strong").forEach(e=>e.textContent=state.brand.name||"BOAMEC");document.querySelectorAll("[data-current-user-name]").forEach(e=>e.textContent=currentUser()?.name||"Usuario");document.querySelectorAll("[data-current-user-email]").forEach(e=>e.textContent=currentUser()?.email||"Encerrar sessão neste aparelho");document.querySelectorAll(".brand-mark").forEach(m=>{m.textContent=state.brand.logo?"":"BM";m.style.backgroundImage=state.brand.logo?`url(${state.brand.logo})`:"";m.style.backgroundSize="cover"})}
+function renderIcons(scope=document){scope.querySelectorAll("[data-icon]").forEach(el=>{if(icons[el.dataset.icon])el.innerHTML=icons[el.dataset.icon]})}function currentUser(){return state.users.find(u=>u.id===state.currentUserId)||state.users[0]}function applyBrand(){document.documentElement.style.setProperty("--red",state.brand.primary||"#5368e8");document.documentElement.style.setProperty("--red-dark",state.brand.primary||"#5368e8");document.querySelectorAll(".brand strong").forEach(e=>e.textContent=state.brand.name||"BOAMEC");document.querySelectorAll("[data-current-user-name]").forEach(e=>e.textContent=currentUser()?.name||"Usuario");document.querySelectorAll("[data-current-user-email]").forEach(e=>e.textContent=currentUser()?.email||"Encerrar sessão neste aparelho");document.querySelectorAll(".brand-mark").forEach(m=>{m.textContent=state.brand.logo?"":"BM";m.style.backgroundImage=state.brand.logo?`url(${state.brand.logo})`:"";m.style.backgroundSize="cover"});const referralCard=$("referral-menu-card");if(referralCard)referralCard.hidden=!(window.BOAMEC_BACKEND?.enabled&&currentUser()?.role==="Administrador")}
 function ensureTrial(){if(!state.security.trialStartedAt){state.security.trialStartedAt=new Date().toISOString();saveState()}}// B4: plano canonico — a assinatura do servidor e a fonte autoritativa
 // (window.BOAMEC_BACKEND.subscription.plano: "trial", "mensal", "anual").
 // Nao existe plano em state.company nem em state.profile (o perfil do
@@ -31,7 +31,7 @@ function renderTrial(){const subscription=window.BOAMEC_BACKEND?.subscription,ba
 // (quando "Manter conectado" esta desmarcado); sessoes vencidas sao
 // descartadas em vez de manter o usuario logado para sempre.
 function readSession(){const raw=localStorage.getItem(SESSION_KEY)||sessionStorage.getItem(SESSION_KEY);try{const s=JSON.parse(raw||"null");if(!s)return null;const at=s.loggedAt?Date.parse(s.loggedAt):NaN;if(!Number.isFinite(at)||Date.now()-at>SESSION_MAX_AGE_MS){try{localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY)}catch{}return null}return s}catch{return null}}function isAuth(){if(window.BOAMEC_BACKEND?.enabled)return!!(window.BOAMEC_BACKEND.profile);const s=readSession();return!!(s?.userId&&state.users.some(u=>u.id===s.userId))}function showLogin(msg=""){document.body.classList.add("login-active");document.body.classList.remove("onboarding-active");const ob=$("onboarding-screen");if(ob)ob.style.display="none";if($("login-error"))$("login-error").textContent=msg;applyBrand();renderTrial();renderIcons($("login-screen")||document)}function showApp(){document.body.classList.remove("login-active");document.body.classList.remove("onboarding-active");applyBrand();renderTrial();if(window.BOAMEC_BACKEND?.pendingPasswordSetup&&window.BOAMEC_BACKEND?.profile)setTimeout(()=>openInvitePasswordForm(),0)}function productionAuthDisabled(){const c=window.BOAMEC_CONFIG||{};return c.env==="production"&&!c.productionAuth}function loginUser(){if(productionAuthDisabled())return showLogin("Login indisponivel: autenticacao nao configurada neste ambiente. Contate o suporte.");if(window.BOAMEC_BACKEND?.enabled&&window.BOAMEC_BACKEND.loginWithEmailPassword){const email=$("login-email")?.value.trim().toLowerCase(),pass=$("login-password")?.value||"";window.BOAMEC_BACKEND.loginWithEmailPassword(email,pass);return}ensureTrial();const email=$("login-email")?.value.trim().toLowerCase(),pass=$("login-password")?.value||"",u=state.users.find(x=>x.email?.toLowerCase()===email&&x.password===pass);if(!u)return showLogin("E-mail ou senha incorretos.");state.currentUserId=u.id;saveState();const remember=$("login-remember")?.checked!==false;const store=remember?localStorage:sessionStorage;try{(remember?sessionStorage:localStorage).removeItem(SESSION_KEY)}catch{}store.setItem(SESSION_KEY,JSON.stringify({userId:u.id,loggedAt:new Date().toISOString()}));showApp();setScreen("home");toast(`Bem-vindo, ${u.name}`)}function loginWithGoogle(){if(window.BOAMEC_BACKEND?.enabled&&typeof window.BOAMEC_BACKEND.loginWithGoogle==="function")return window.BOAMEC_BACKEND.loginWithGoogle();showLogin("Login com Google não está disponível no momento.")}function logoutUser(){closeModal();if(window.BOAMEC_BACKEND?.enabled&&window.BOAMEC_BACKEND.logoutUser){window.BOAMEC_BACKEND.logoutUser();return}localStorage.removeItem(SESSION_KEY);try{sessionStorage.removeItem(SESSION_KEY)}catch{}try{localStorage.removeItem(STORE_KEY)}catch{}state=structuredClone(initialState);showLogin("Sessao encerrada com seguranca.")}
-function permScreen(s){return{home:"inicio",search:"inicio",schedule:"agenda","new-os":"os",finance:"financeiro",reports:"relatorios",menu:["clientes","os","agenda","produtos","mecanicos","relatorios","configuracoes","usuarios"],pdv:"os"}[s]||"inicio"}function permModule(n){n=norm(n);if(n.includes("usu"))return"usuarios";if(n.includes("cliente"))return"clientes";if(n.includes("ord"))return"os";if(n.includes("produto"))return"produtos";if(n.includes("compra"))return"produtos";if(n.includes("mecan"))return"mecanicos";if(n.includes("relat"))return"relatorios";if(n.includes("empresa")||n.includes("marca"))return"configuracoes";return"inicio"}function hasPermission(p){const u=currentUser();return u?.role==="Administrador"||Boolean(u?.permissions?.includes(p))}function access(p,l="modulo"){if(backendAuthPending()){toast("Carregando sessão, aguarde...");return false}if(!isAuth()){showLogin("Entre para acessar o sistema.");return false}const required=Array.isArray(p)?p:[p];if(!required.some(permission=>hasPermission(permission))){toast(`Sem permissão para ${l}`);return false}return true}
+function permScreen(s){return{home:"inicio",search:"inicio",schedule:"agenda","new-os":"os",finance:"financeiro",reports:"relatorios",menu:["clientes","os","agenda","produtos","mecanicos","relatorios","configuracoes","usuarios"],pdv:"os"}[s]||"inicio"}function permModule(n){n=norm(n);if(n.includes("usu"))return"usuarios";if(n.includes("cliente"))return"clientes";if(n.includes("ord"))return"os";if(n.includes("produto"))return"produtos";if(n.includes("compra"))return"produtos";if(n.includes("mecan"))return"mecanicos";if(n.includes("relat"))return"relatorios";if(n.includes("indique"))return"configuracoes";if(n.includes("empresa")||n.includes("marca"))return"configuracoes";return"inicio"}function hasPermission(p){const u=currentUser();return u?.role==="Administrador"||Boolean(u?.permissions?.includes(p))}function access(p,l="modulo"){if(backendAuthPending()){toast("Carregando sessão, aguarde...");return false}if(!isAuth()){showLogin("Entre para acessar o sistema.");return false}const required=Array.isArray(p)?p:[p];if(!required.some(permission=>hasPermission(permission))){toast(`Sem permissão para ${l}`);return false}return true}
 // A2: enquanto o backend Supabase ainda nao resolveu a sessao (loadSession
 // assincrono), nao se pode decidir auth — aguardar evita expulsar um
 // usuario com sessao valida para o login logo apos o refresh.
@@ -72,58 +72,216 @@ let list=state.orders.filter(o=>["progress","open"].includes(o.statusKey));if(f=
 let selectedScheduleDate=null;
 function renderSchedule(homeOnly=false){const today=dateInput(0);if(!selectedScheduleDate)selectedScheduleDate=today;const isToday=selectedScheduleDate===today,dayLabel=d=>d===today?"hoje":new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});const dayItems=state.appointments.filter(a=>a.date===selectedScheduleDate).sort((x,y)=>String(x.time||"").localeCompare(String(y.time||"")));const todayItems=state.appointments.filter(a=>a.date===today).sort((x,y)=>String(x.time||"").localeCompare(String(y.time||"")));const card=a=>`<article class="appointment-card"><div class="appointment-time"><strong>${escHtml(a.time)}</strong><span>${new Date(a.date+"T12:00:00").toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}</span></div><div class="appointment-main"><strong>${escHtml(a.client)}</strong><span>${escHtml(a.plate)} · ${escHtml(a.vehicle)} · ${escHtml(a.service)}</span><span>${escHtml(a.mechanic)}</span></div><div class="appointment-actions"><button data-action="edit-appointment" data-id="${a.id}" type="button">Editar</button><button class="danger" data-action="convert-appointment" data-id="${a.id}" type="button">Virar OS</button><button class="danger" data-action="cancel-appointment" data-id="${a.id}" type="button">Cancelar</button></div></article>`;const week=[...Array(7)].map((_,i)=>{const d=dateInput(i),dt=new Date(d+"T12:00:00"),l=state.appointments.filter(a=>a.date===d),day=dt.toLocaleDateString("pt-BR",{weekday:"short"}).replace(".",""),date=dt.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}),tip=l.length?l.map(x=>`${x.time} - ${x.client} - ${x.service||"Servico"}`).join("\n"):"Sem agenda";return`<button class="week-date-card ${l.length?"has-items":""} ${d===selectedScheduleDate?"selected":""}" title="${escHtml(tip)}" aria-pressed="${d===selectedScheduleDate}" data-action="week-day" data-date="${d}" type="button"><strong>${day}</strong><span>${date}</span>${l.length?`<em>${l.length}</em>`:""}</button>`}).join("");const homeEl=$("home-schedule-today-list");if(homeEl)homeEl.innerHTML=todayItems.length?todayItems.map(card).join(""):"";const schedEl=$("schedule-today-list");if(schedEl)schedEl.innerHTML=dayItems.length?dayItems.map(card).join(""):`<div class="empty-state">Nenhum serviço agendado para ${isToday?"hoje":dayLabel(selectedScheduleDate)}.</div>`;const schedTitle=$("schedule-today-title");if(schedTitle)schedTitle.textContent=isToday?"Serviços agendados de hoje":`Serviços agendados em ${dayLabel(selectedScheduleDate)}`;const homePanel=$("home-schedule-today-list")?.closest(".schedule-panel"),homeGrid=document.querySelector(".home-schedule");if(homePanel)homePanel.classList.toggle("is-hidden",todayItems.length===0);if(homeGrid)homeGrid.classList.toggle("single-panel",todayItems.length===0);["home-schedule-week-list","schedule-week-list"].forEach(id=>{if($(id))$(id).innerHTML=week});if(!homeOnly)renderIcons()}
 function renderSearch(q=""){q=norm(q);const list=state.orders.filter(o=>!q||[o.id,o.client,o.plate,o.vehicle,o.phone,o.mechanic].some(v=>norm(v).includes(q)));$("result-groups").innerHTML=`<section><h2>OS encontradas</h2><div class="module-list">${list.length?list.map(o=>`<div class="module-item"><div><strong>OS #${o.id} · ${escHtml(o.client)}</strong><span>${veh(o)} · Aberta em ${o.openedAt?fmtDate(o.openedAt):"Agora"} · ${escHtml(o.status)} · ${money(total(o))}</span></div><div class="module-actions-inline"><button data-action="view-order" data-id="${o.id}" type="button">Abrir</button><button data-action="edit-order" data-id="${o.id}" type="button">Editar</button><button data-action="print-order" data-id="${o.id}" type="button">Imprimir</button></div></div>`).join(""):'<div class="empty-state">Nenhuma OS encontrada.</div>'}</div></section>`}
-function startWizard(o=null){editingOrderId=o?.id||null;currentStep=0;convertingAppointmentId=null;selectedClient=o?clientByName(o.client)||{name:o.client,phones:[o.phone],vehicles:[{name:o.vehicle,plate:o.plate,color:o.color}]}:null;selectedVehicle=o?{name:o.vehicle,plate:o.plate,color:o.color}:null;selectedMechanic=o?(state.mechanics.find(m=>m.name===o.mechanic)||null):(state.mechanics[0]||null);wizardItems=o?[...(o.services||[]).map(x=>({...x,type:"service"})),...(o.parts||[]).map(x=>({...x,type:"part"}))]:[];$("wizard-kicker").textContent=o?`Editar OS #${o.id}`:"Nova OS";$("new-os-title").textContent=o?"Alterar ordem de servico":"Fluxo guiado";const form=$("os-form");form.reset();form.elements.client.value=selectedClient?.name||"";form.elements.km.value=o?.km||"";form.elements.situation.value=o?.status||"Aguardando aprovação";form.elements.customerComplaint.value=o?.complaint||"";if(form.elements.diagnosis)form.elements.diagnosis.value=o?.diagnosis||"";renderWizard()}
-function renderWizard(){document.querySelectorAll(".wizard-step").forEach((e,i)=>e.classList.toggle("active",i===currentStep));document.querySelectorAll(".stepper .step").forEach((e,i)=>{e.classList.toggle("active",i===currentStep);e.classList.toggle("done",i<currentStep)});$("prev-step").disabled=currentStep===0;$("next-step").textContent=currentStep===6?(editingOrderId?"Salvar alteracoes":"Finalizar"):"Continuar";renderClientResults();renderVehiclePick();renderMechanicCards();renderPartProductOptions();renderWizardItems();renderWizardSummary()}
+// Lancamento de OS em uma tela so, igual ao talao de papel (aprovado por
+// Eder em 2026-12-28 depois de dois clientes de terceira idade travarem no
+// assistente de 7 passos). Tudo visivel de cima para baixo: cliente,
+// veiculo, placa, telefone, data e KM no topo, servicos em linhas, pecas
+// em linhas, total automatico, OBS, mecanico e o botao Salvar OS.
+// O salvamento reaproveita saveCurrentOrder (sync, baixa de estoque e
+// comissao), alimentando o mesmo estado que a ficha de edicao alimenta.
+// Os nomes antigos (startWizard, renderWizard e afins) foram mantidos
+// porque outras telas ainda os chamam.
 function currentCommissionPercent(){const p=Number(selectedMechanic?.commissionPercent);return Number.isFinite(p)?Math.min(100,Math.max(0,p)):20}
-function renderMechanicCards(){const grid=$("mechanic-pick");if(!grid)return;const sel=state.mechanics.findIndex(m=>selectedMechanic&&(selectedMechanic.id===m.id||selectedMechanic.name===m.name));if(sel>=0)mechanicHighlight=sel;if(mechanicHighlight>=state.mechanics.length)mechanicHighlight=Math.max(0,state.mechanics.length-1);grid.innerHTML=state.mechanics.length?state.mechanics.map((m,i)=>`<button class="mechanic-card ${selectedMechanic&&(selectedMechanic.id===m.id||selectedMechanic.name===m.name)?"selected":""} ${i===mechanicHighlight?"highlighted":""}" data-action="select-mechanic" data-id="${m.id}" type="button"><strong>${escHtml(m.name)}</strong><span>${m.commissionPercent}% comissão</span></button>`).join(""):'<div class="empty-state">Nenhum mecânico cadastrado.</div>'}
 function clientByName(n){return state.clients.find(c=>norm(c.name)===norm(n))}function clientById(id){return id?state.clients.find(c=>String(c.id||"")===String(id)):undefined}
 function normPlate(p){return String(p||"").trim().toUpperCase()}
-function findPlateOwner(plate){const np=normPlate(plate);if(!np||np==="SEM PLACA")return null;for(const c of state.clients)for(const v of c.vehicles||[])if(normPlate(v.plate)===np)return{client:c,vehicle:v};return null}function clientSearchResults(){const q=norm($("os-form").elements.client.value);return state.clients.filter(c=>q&&norm(c.name).includes(q)).slice(0,4)}
-function renderClientResults(){const r=clientSearchResults();if(clientHighlight>=r.length)clientHighlight=Math.max(0,r.length-1);$("client-search-results").innerHTML=r.map((c,i)=>`<button class="result-card ${i===clientHighlight?"highlighted":""}" data-action="select-client" data-id="${c.id||""}" data-client="${escAttr(c.name)}" type="button"><strong>${escHtml(c.name)}</strong><span>${escHtml(c.phones?.[0]||"Sem telefone")}</span></button>`).join("")}
-// Fluxo por teclado (Enter/setas/F2): escolhe o item destacado da lista.
-function selectClient(c){if(!c)return false;selectedClient=c;$("os-form").elements.client.value=c.name;selectedVehicle=null;renderWizard();return true}
-function selectVehicleByIndex(i){const vs=selectedClient?.vehicles||[];const v=vs[i];if(!v)return false;selectedVehicle=v;renderVehiclePick();renderWizardSummary();return true}
-function selectMechanicByIndex(i){const m=state.mechanics[i];if(!m)return false;selectedMechanic=m;renderMechanicCards();return true}
-// Ao trocar de passo pelo teclado, o foco vai para o primeiro campo do
-// passo, para o lancamento continuar sem o mouse.
-function focusStepStart(){const step=document.querySelector(`.wizard-step[data-step="${currentStep}"]`);if(!step)return;const f=$("os-form").elements;let el=null;if(currentStep===0)el=f.client;else if(currentStep===1){el=step.querySelector(".vehicle-card:not(.add-card)");if(!el){$("new-vehicle-fields").classList.remove("hidden");el=f.newVehicleName}}else if(currentStep===2)el=f.km;else if(currentStep===3)el=f.customerComplaint;else if(currentStep===4)el=step.querySelector(".mechanic-card");else if(currentStep===5)el=$("next-step");else el=step.querySelector('[data-action="save-os"]')||$("next-step");if(el){el.focus();if(el.select&&el.type==="text")el.select()}}
-function renderVehiclePick(){const vs=selectedClient?.vehicles||[];const sel=vs.findIndex(v=>v.plate===selectedVehicle?.plate);if(sel>=0)vehicleHighlight=sel;if(vehicleHighlight>=vs.length)vehicleHighlight=Math.max(0,vs.length-1);$("vehicle-pick").innerHTML=`${vs.map((v,i)=>`<button class="vehicle-card ${selectedVehicle?.plate===v.plate?"selected":""} ${i===vehicleHighlight?"highlighted":""}" data-action="select-vehicle" data-plate="${escAttr(v.plate)}" type="button"><span data-icon="car"></span><strong>${escHtml(v.name)}</strong><span>${escHtml(v.plate)} · ${escHtml(v.color)||"Cor nao informada"}</span></button>`).join("")}<button class="vehicle-card add-card" data-action="show-new-vehicle" type="button"><span data-icon="plus"></span><strong>Novo veiculo</strong></button>`;renderIcons($("vehicle-pick"))}
-function renderWizardItems(){const labor=wizardItems.filter(x=>x.type==="service").reduce((s,x)=>s+Number(x.value||0),0),parts=wizardItems.filter(x=>x.type==="part").reduce((s,x)=>s+Number(x.value||0),0);$("service-items").innerHTML=wizardItems.length?wizardItems.map((x,i)=>`<div class="item-row"><span>${x.type==="part"?"Peca":"Servico"}</span><strong>${x.quantity&&x.quantity>1?`${x.quantity}x `:""}${x.productCode?`[${escHtml(x.productCode)}] `:""}${escHtml(x.name)}</strong><em>${money(x.value)}</em><button data-action="remove-item" data-index="${i}" type="button">Remover</button></div>`).join(""):'<div class="empty-state">Nenum servico ou peca inserido</div>';const tb=document.querySelector(".total-box");if(tb)tb.innerHTML=`<span>Mao de obra</span><strong>${money(labor)}</strong><span>Pecas</span><strong>${money(parts)}</strong><span>Comissao</span><strong>${money(labor*currentCommissionPercent()/100)}</strong><span>Total</span><strong>${money(labor+parts)}</strong>`}
-function renderWizardSummary(){const f=$("os-form").elements,l=wizardItems.reduce((s,x)=>s+Number(x.value||0),0);$("os-summary").innerHTML=`<h3>Resumo da OS</h3><div><strong>Cliente</strong><span>${escHtml(selectedClient?.name||f.client.value)||"A definir"}</span></div><div><strong>Veiculo</strong><span>${selectedVehicle?`${escHtml(selectedVehicle.name)} · ${escHtml(selectedVehicle.plate)} · ${escHtml(selectedVehicle.color)||"Cor nao informada"}`:"A definir"}</span></div><div><strong>Entrada</strong><span>KM ${escHtml(f.km.value)||"Nao informado"} · ${escHtml(f.situation.value)}</span></div><div><strong>Relato</strong><span>${escHtml(f.customerComplaint.value)||"Nao informado"}</span></div><div><strong>Itens</strong><span>${wizardItems.length} item(ns) · ${money(l)}</span></div>`}
-function nextWizardStep(){if(currentStep===6)return saveCurrentOrder();
-  // A5: validacao por passo — antes era possivel avancar os 7 passos em
-  // branco e salvar uma OS vazia.
-  if(currentStep===0&&!selectedClient){
-    // Enter no nome seleciona o cadastro que ja existe (exato, destacado
-    // ou primeiro da lista). Cliente novo nao nasce aqui: sem cadastro, o
-    // atalho e o F2, que abre o formulario de cliente.
-    const typed=$("os-form").elements.client.value.trim();
-    if(!typed){toast("Selecione ou cadastre o cliente antes de continuar.");return}
-    const list=clientSearchResults();
-    const pick=clientByName(typed)||list[clientHighlight]||list[0];
-    if(!pick){toast("Cliente não encontrado. Pressione F2 para cadastrar.");return}
-    selectClient(pick);
-  }
-  if(currentStep===1&&!selectedVehicle){toast("Selecione ou cadastre o veículo antes de continuar.");return}
-  // Passo 3 sem item so bloqueia quando a situacao ja pressupoe servico
-  // definido; antes do diagnostico a OS avanca sem itens e eles entram
-  // depois, na edicao.
-  if(currentStep===3&&!wizardItems.length&&osNeedsItems($("os-form").elements.situation.value)){toast("Adicione ao menos um serviço ou peça antes de continuar.");return}
-  currentStep++;renderWizard();focusStepStart()}
-// M16: casa o nome digitado da peca com o cadastro (nome ou codigo).
+function findPlateOwner(plate){const np=normPlate(plate);if(!np||np==="SEM PLACA")return null;for(const c of state.clients)for(const v of c.vehicles||[])if(normPlate(v.plate)===np)return{client:c,vehicle:v};return null}
+function clientSearchResults(){const q=norm($("os-form")?.elements.client.value);if(!q)return[];return state.clients.filter(c=>norm(c.name).includes(q)||(c.phones||[]).some(p=>norm(p).includes(q))).slice(0,6)}
 function findProductForWizard(name){const q=norm(name);if(!q)return null;return state.products.find(p=>norm(p.name)===q||(p.code&&norm(p.code)===q))||null}
-function renderPartProductOptions(){const dl=$("part-product-list");if(!dl)return;dl.innerHTML=state.products.map(p=>`<option value="${escAttr(p.name)}">${escHtml(p.code||"")} · ${money(p.price)} · Estoque: ${Number(p.stockQty||0)}</option>`).join("")}
-function addWizardItem(type){const f=$("os-form").elements,n=type==="service"?f.serviceName.value.trim():f.partName.value.trim(),raw=type==="service"?f.serviceValue.value:f.partValue.value;if(!n)return toast("Informe a descricao");let prod=null;
-  // M16: peca do cadastro — grava produto_id e respeita o estoque.
-  if(type==="part"){prod=findProductForWizard(n);if(prod){const stock=Number(prod.stockQty);if(Number.isFinite(stock)&&stock<1){toast(`Produto ${prod.name} sem estoque.`);return}}}
-  // M29: valor em pt-BR ("10,50" vale 10.50); campo vazio com produto
-  // usa o preco do cadastro; texto invalido avisa em vez de virar R$ 0.
-  let v;if(prod&&raw.trim()==="")v=Number(prod.price||0);else{v=parseValorBR(raw);if(raw.trim()!==""&&!Number.isFinite(v))return toast("Informe um valor valido, por exemplo 10,50")}
-  if(!Number.isFinite(v)||v<0)return toast("Informe um valor maior ou igual a zero");
-  // B15: o item do wizard ja nasce no esquema canonico dos itens
-  // carregados (quantity/unitValue + productId/productCode) — antes so
-  // tinha `value`, e os leitores dependiam de fallbacks.
-  wizardItems.push({type,name:n,value:v,quantity:1,unitValue:v,productId:prod?.id||null,productCode:prod?.code||""});f.serviceName.value=f.serviceValue.value=f.partName.value=f.partValue.value="";$("service-entry-form").classList.add("hidden");$("part-entry-form").classList.add("hidden");renderWizardItems();renderWizardSummary()}
+function talaoRowHtml(type,item=null){
+  const name=item?escAttr(item.name):"";
+  const value=item&&Number(item.value)?String(Number(item.value)).replace(".",","):"";
+  const list=type==="part"?' list="talao-products"':"";
+  const ph=type==="part"?"Nome da peça":"Nome do serviço";
+  return `<div class="talao-row" data-talao-row="${type}"><input class="talao-item-name" type="text" autocomplete="off"${list} placeholder="${ph}" value="${name}" /><input class="talao-item-value" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${value}" /><button class="talao-remove" data-action="talao-remove-row" type="button" aria-label="Remover linha">×</button></div>`;
+}
+function talaoAddRow(type,item=null,focus=false){
+  const box=$(type==="part"?"talao-parts":"talao-services");if(!box)return null;
+  box.insertAdjacentHTML("beforeend",talaoRowHtml(type,item));
+  const row=box.lastElementChild;
+  if(focus)row.querySelector(".talao-item-name")?.focus();
+  return row;
+}
+function talaoRowsData(){
+  return [...document.querySelectorAll("[data-talao-row]")].map(row=>({
+    type:row.dataset.talaoRow,
+    name:row.querySelector(".talao-item-name")?.value.trim()||"",
+    rawValue:row.querySelector(".talao-item-value")?.value.trim()||"",
+    row
+  }));
+}
+// Funcao pura (testavel sem tela): transforma as linhas escritas em itens
+// no esquema canonico. Linha em branco e ignorada, como no talao. Peca com
+// nome ou codigo igual ao cadastro ganha o vinculo com o produto e, sem
+// valor escrito, usa o preco do cadastro. Valor sem nome e valor invalido
+// viram erro com a linha, para a tela apontar onde corrigir.
+function talaoItemsFromRows(rows,products){
+  const items=[];
+  for(const r of rows){
+    const name=String(r.name||"").trim();
+    const raw=String(r.rawValue??"").trim();
+    if(!name&&!raw)continue;
+    if(!name)return{error:"Escreva o nome do serviço ou da peça, ou apague o valor da linha.",row:r.row||null};
+    let prod=null;
+    if(r.type==="part"){
+      const q=norm(name);
+      prod=(products||[]).find(p=>norm(p.name)===q||(p.code&&norm(p.code)===q))||null;
+    }
+    let v;
+    if(prod&&raw==="")v=Number(prod.price||0);
+    else{v=parseValorBR(raw);if(raw!==""&&!Number.isFinite(v))return{error:"Informe um valor válido, por exemplo 10,50",row:r.row||null}}
+    if(!Number.isFinite(v)||v<0)return{error:"Informe um valor maior ou igual a zero",row:r.row||null};
+    items.push({type:r.type,name,value:v,quantity:1,unitValue:v,productId:prod?.id||null,productCode:prod?.code||""});
+  }
+  return{items};
+}
+function talaoTotals(items){
+  const labor=items.filter(x=>x.type==="service").reduce((s,x)=>s+Number(x.value||0),0);
+  const parts=items.filter(x=>x.type==="part").reduce((s,x)=>s+Number(x.value||0),0);
+  return{labor,parts,total:labor+parts};
+}
+function renderTalaoTotals(){
+  const {items}=talaoItemsFromRows(talaoRowsData(),state.products);
+  const t=talaoTotals(items||[]);
+  const disc=parseValorBR($("os-form")?.elements.discount?.value||"");
+  const net=Math.max(0,t.total-(Number.isFinite(disc)?disc:0));
+  if($("talao-labor-total"))$("talao-labor-total").textContent=money(t.labor);
+  if($("talao-parts-total"))$("talao-parts-total").textContent=money(t.parts);
+  if($("talao-total"))$("talao-total").textContent=money(net);
+}
+function renderTalaoDatalists(){
+  const clients=$("talao-clients");if(clients)clients.innerHTML=state.clients.map(c=>`<option value="${escAttr(c.name)}">${escHtml(c.phones?.[0]||"")}</option>`).join("");
+  const vehicles=$("talao-vehicles");
+  if(vehicles){
+    const names=[...new Set(state.clients.flatMap(c=>(c.vehicles||[]).map(v=>v.name)).filter(Boolean))];
+    vehicles.innerHTML=names.map(n=>`<option value="${escAttr(n)}"></option>`).join("");
+  }
+  const products=$("talao-products");
+  if(products)products.innerHTML=state.products.map(p=>`<option value="${escAttr(p.name)}">${escHtml(p.code||"")} · ${money(p.price)} · Estoque: ${Number(p.stockQty||0)}</option>`).join("");
+}
+function renderMechanicCards(){
+  const sel=$("talao-mechanic");if(!sel)return;
+  const current=selectedMechanic?.name||sel.value||state.mechanics[0]?.name||"";
+  sel.innerHTML=state.mechanics.map(m=>`<option ${m.name===current?"selected":""}>${escHtml(m.name)}</option>`).join("")+`<option ${current&&state.mechanics.some(m=>m.name===current)?"":"selected"}>A definir</option>`;
+}
+function renderClientResults(){
+  const box=$("talao-client-suggestions");if(!box)return;
+  const typed=$("os-form").elements.client.value.trim();
+  const r=clientSearchResults().filter(c=>norm(c.name)!==norm(typed));
+  box.innerHTML=r.length?`<span class="talao-suggest-label">Clientes já cadastrados:</span>`+r.map(c=>`<button class="talao-chip" data-action="talao-pick-client" data-id="${escAttr(String(c.id||""))}" data-client="${escAttr(c.name)}" type="button"><strong>${escHtml(c.name)}</strong><span>${escHtml(c.phones?.[0]||"Sem telefone")}</span></button>`).join(""):"";
+}
+function renderVehiclePick(){
+  const box=$("talao-vehicle-suggestions");if(!box)return;
+  const vs=selectedClient?.vehicles||[];
+  box.innerHTML=vs.length>1?`<span class="talao-suggest-label">Veículos deste cliente:</span>`+vs.map(v=>`<button class="talao-chip" data-action="talao-pick-vehicle" data-plate="${escAttr(v.plate)}" type="button"><strong>${escHtml(v.name)}</strong><span>${escHtml(v.plate)}</span></button>`).join(""):"";
+}
+function talaoFillVehicle(v){
+  if(!v)return;
+  const f=$("os-form").elements;
+  f.newVehicleName.value=v.name||"";f.newVehiclePlate.value=v.plate==="Sem placa"?"":(v.plate||"");f.newVehicleColor.value=v.color==="Cor nao informada"?"":(v.color||"");
+  selectedVehicle=v;
+}
+function selectClient(c){
+  if(!c)return false;
+  selectedClient=c;
+  const f=$("os-form").elements;
+  f.client.value=c.name;
+  if(c.phones?.[0])f.phone.value=c.phones[0];
+  const vs=c.vehicles||[];
+  if(vs.length===1)talaoFillVehicle(vs[0]);
+  renderClientResults();renderVehiclePick();
+  return true;
+}
+function renderWizard(){renderTalaoDatalists();renderMechanicCards();renderTalaoTotals()}
+function renderWizardItems(){renderTalaoTotals()}
+function renderWizardSummary(){renderTalaoTotals()}
+function renderPartProductOptions(){renderTalaoDatalists()}
+function focusStepStart(){$("os-form")?.elements.client.focus()}
+function addWizardItem(type){talaoAddRow(type,null,true)}
+function nextWizardStep(){return saveTalao(false)}
+function startWizard(o=null){
+  editingOrderId=o?.id||null;currentStep=0;convertingAppointmentId=null;
+  selectedClient=o?clientByName(o.client)||null:null;
+  selectedVehicle=o?{name:o.vehicle,plate:o.plate,color:o.color}:null;
+  selectedMechanic=o?(state.mechanics.find(m=>m.name===o.mechanic)||null):(state.mechanics[0]||null);
+  wizardItems=[];
+  $("wizard-kicker").textContent=o?`Editar OS #${o.id}`:"Nova OS";
+  $("new-os-title").textContent=o?"Alterar ordem de serviço":"Lançar ordem de serviço";
+  const form=$("os-form"),f=form.elements;
+  form.reset();
+  f.client.value=o?.client||"";
+  f.phone.value=o?.phone||"";
+  f.newVehicleName.value=o?.vehicle||"";
+  f.newVehiclePlate.value=o&&o.plate!=="Sem placa"?o.plate:"";
+  f.newVehicleColor.value=o&&o.color!=="Cor nao informada"?o.color:"";
+  f.openedDate.value=o?.openedAt?localDateStr(new Date(o.openedAt)):dateInput(0);
+  f.km.value=o?.km||"";
+  f.situation.value=o?.status||"Aberta";
+  if(!f.situation.value&&o?.status){const opt=document.createElement("option");opt.textContent=o.status;f.situation.appendChild(opt);f.situation.value=o.status}
+  if(!f.situation.value)f.situation.value="Aberta";
+  f.customerComplaint.value=o?.complaint||"";
+  if(f.diagnosis)f.diagnosis.value=o?.diagnosis||"";
+  if(f.discount)f.discount.value=o?.discount?String(Number(o.discount)).replace(".",","):"";
+  $("talao-services").innerHTML="";$("talao-parts").innerHTML="";
+  const services=o?.services||[],parts=o?.parts||[];
+  services.forEach(x=>talaoAddRow("service",x));
+  for(let i=services.length;i<4;i++)talaoAddRow("service");
+  parts.forEach(x=>talaoAddRow("part",x));
+  for(let i=parts.length;i<3;i++)talaoAddRow("part");
+  $("talao-client-suggestions").innerHTML="";$("talao-vehicle-suggestions").innerHTML="";
+  renderWizard();
+  if(o)renderVehiclePick();
+}
+let talaoSaving=false;
+async function saveTalao(printAfter=false){
+  if(talaoSaving)return null;
+  const f=$("os-form").elements;
+  const clientName=f.client.value.trim();
+  if(!clientName){toast("Escreva o nome do cliente.");f.client.focus();return null}
+  const vehicleName=f.newVehicleName.value.trim();
+  const plate=normPlate(f.newVehiclePlate.value);
+  if(!vehicleName&&!plate){toast("Escreva o veículo ou a placa.");f.newVehicleName.focus();return null}
+  const collected=talaoItemsFromRows(talaoRowsData(),state.products);
+  if(collected.error){toast(collected.error);collected.row?.querySelector(".talao-item-name")?.focus();return null}
+  const sit=f.situation.value||"Aberta";
+  if(!collected.items.length&&osNeedsItems(sit)){toast("Escreva ao menos um serviço ou peça antes de salvar.");document.querySelector("[data-talao-row='service'] .talao-item-name")?.focus();return null}
+  // Peca do estoque: confere a quantidade total por produto antes de
+  // salvar, para nao baixar alem do que existe.
+  const qtyByProduct=new Map();
+  for(const it of collected.items)if(it.productId)qtyByProduct.set(String(it.productId),(qtyByProduct.get(String(it.productId))||0)+1);
+  for(const [pid,qty] of qtyByProduct){
+    const prod=state.products.find(p=>String(p.id)===pid);
+    if(prod&&Number.isFinite(Number(prod.stockQty))&&Number(prod.stockQty)<qty){toast(`Produto ${prod.name} sem estoque suficiente.`);return null}
+  }
+  const owner=plate?findPlateOwner(plate):null;
+  const existing=clientByName(clientName);
+  if(owner&&existing&&owner.client!==existing){toast(`Placa ${plate} já cadastrada para ${owner.client.name}. Confira o cliente.`);return null}
+  if(owner&&!existing&&norm(owner.client.name)!==norm(clientName)){toast(`Placa ${plate} já cadastrada para ${owner.client.name}. Confira o cliente.`);return null}
+  // Cliente novo nasce aqui, ao salvar, sem sair da tela. Cliente que ja
+  // existe reaproveita o cadastro e recebe o telefone escrito.
+  const phone=f.phone.value.trim();
+  if(existing){
+    selectedClient=existing;
+    if(phone&&!(existing.phones||[]).includes(phone)){
+      selectedClient={...existing,phones:[phone,...(existing.phones||[])]};
+      await saveClientRecord(selectedClient);
+      selectedClient=clientByName(clientName)||selectedClient;
+    }
+  }else{
+    selectedClient={name:clientName,phones:phone?[phone]:[],address:"",vehicles:[]};
+    await saveClientRecord(selectedClient);
+    selectedClient=clientByName(clientName)||selectedClient;
+  }
+  selectedVehicle={name:vehicleName||owner?.vehicle.name||"Veiculo",plate:plate||"Sem placa",color:f.newVehicleColor.value.trim()||owner?.vehicle.color||"Cor nao informada"};
+  selectedMechanic=state.mechanics.find(m=>m.name===$("talao-mechanic").value)||null;
+  wizardItems=collected.items;
+  const disc=parseValorBR(f.discount?.value||"");
+  sheetDiscountValue=Number.isFinite(disc)?disc:0;
+  talaoSaving=true;
+  let order=null;
+  try{order=await saveCurrentOrder()}finally{talaoSaving=false;sheetDiscountValue=null}
+  if(order&&printAfter)printPreview(order.id);
+  return order||null;
+}
 async function saveCurrentOrder(){
   const f=$("os-form").elements;
   // A5: bloqueia OS vazia — exige cliente real e veiculo real; item so
@@ -165,7 +323,7 @@ async function saveCurrentOrder(){
   const mechanic=selectedMechanic?.name||old?.mechanic||"A definir";
   // B15: itens no esquema canonico (quantity/unitValue com padrao, sem
   // depender dos fallbacks do sync) — o mesmo esquema do load (B7).
-  const order={...old,id,client:selectedClient.name,phone:selectedClient?.phones?.[0]||old?.phone||"",plate:selectedVehicle.plate,vehicle:selectedVehicle.name,color:selectedVehicle.color,mechanic,status:sit,statusKey:key,value:t,openedAt:old?.openedAt||new Date().toISOString(),km:f.km.value,complaint:f.customerComplaint.value,diagnosis:f.diagnosis?.value?.trim()||old?.diagnosis||"",paid:sit==="Paga"?true:(old?.paid||false),commissionPercent:commPct,discount:sheetDiscountValue??old?.discount??0,services:wizardItems.filter(x=>x.type==="service").map(({name,value,quantity,unitValue})=>({name,value,quantity:Number(quantity||1),unitValue:Number(unitValue??value??0)})),parts:wizardItems.filter(x=>x.type==="part").map(({name,value,quantity,unitValue,productId,productCode})=>({name,value,quantity:Number(quantity||1),unitValue:Number(unitValue??value??0),productId,productCode}))};
+  const order={...old,id,client:selectedClient.name,phone:selectedClient?.phones?.[0]||old?.phone||"",plate:selectedVehicle.plate,vehicle:selectedVehicle.name,color:selectedVehicle.color,mechanic,status:sit,statusKey:key,value:t,openedAt:old?.openedAt||(f.openedDate?.value?new Date(f.openedDate.value+"T12:00:00").toISOString():new Date().toISOString()),km:f.km.value,complaint:f.customerComplaint.value,diagnosis:f.diagnosis?.value?.trim()||old?.diagnosis||"",paid:sit==="Paga"?true:(old?.paid||false),commissionPercent:commPct,discount:sheetDiscountValue??old?.discount??0,services:wizardItems.filter(x=>x.type==="service").map(({name,value,quantity,unitValue})=>({name,value,quantity:Number(quantity||1),unitValue:Number(unitValue??value??0)})),parts:wizardItems.filter(x=>x.type==="part").map(({name,value,quantity,unitValue,productId,productCode})=>({name,value,quantity:Number(quantity||1),unitValue:Number(unitValue??value??0),productId,productCode}))};
   state.orders=state.orders.filter(o=>o.id!==id);state.orders.unshift(order);
   // A9: OS vinda de agendamento — remove o agendamento (local e Supabase)
   // agora que a OS existe de fato.
@@ -239,13 +397,14 @@ async function saveCurrentOrder(){
   }
   renderAll();setScreen("home");
   toast(synced?(editingOrderId?"OS atualizada":"OS salva"):"OS salva apenas neste aparelho: nao foi possivel sincronizar com o servidor.");
+  return order;
 }
 // Central de suporte: guias passo a passo, canais de contato e envio de
 // sugestao por e-mail (sem servidor de chamados).
 const SUPPORT_EMAIL="suporte@boasolucoesdigitais.com.br";
 const SUPPORT_WHATSAPP="5561983425490";
 const SUPPORT_GUIDES=[
- {id:"nova-os",title:"Lançar uma nova OS",steps:["Toque em Nova OS no menu lateral.","Digite o nome do cliente e pressione Enter para selecionar. Se o cliente não existir, pressione F2 para cadastrar.","Selecione o veículo ou cadastre um novo informando modelo, placa e cor.","Informe o KM e a Situação e avance.","Descreva o problema relatado e adicione os serviços e as peças.","Escolha o mecânico, confira os valores e toque em Salvar."]},
+ {id:"nova-os",title:"Lançar uma nova OS",steps:["Toque em Nova OS no menu lateral.","Escreva o nome do cliente. Se ele já for cadastrado, toque no nome que aparece para preencher telefone e veículo. Se for novo, escreva normalmente: o cadastro é feito ao salvar.","Escreva veículo, placa, telefone, data e KM no topo da tela.","Em Serviços prestados, escreva o serviço e o valor em cada linha. Aperte Enter no valor para ir para a próxima linha.","Em Peças, escreva a peça e o valor. Se a peça for do estoque, o preço vem do cadastro.","Confira o total, escreva a OBS, escolha o mecânico e toque em Salvar OS."]},
  {id:"editar-os",title:"Editar uma OS e incluir serviços e peças",steps:["Na tela Início ou na Busca, toque em Editar na OS.","Altere cliente, veículo, placa, KM, Situação, mecânico ou diagnóstico.","Em Serviços e Peças, digite o nome e o valor e toque em Inserir. Na peça, busque por código ou nome para puxar o preço do cadastro.","Confira o desconto e o total e toque em Salvar OS."]},
  {id:"agenda",title:"Agendar um serviço e ver o dia",steps:["Toque em Agenda no menu lateral.","Toque numa data da semana para ver os serviços agendados daquele dia.","Para agendar, toque em Agendar serviço, preencha cliente, data, hora e serviço e salve.","Para transformar um agendamento em OS, toque em Virar OS no agendamento."]},
  {id:"pdv",title:"Vender no PDV",steps:["Abra o PDV no menu lateral.","Abra o caixa antes de finalizar a venda.","Busque o produto ou serviço, informe a quantidade e adicione.","Confira o total, escolha a forma de pagamento e finalize a venda."]},
@@ -653,10 +812,10 @@ function openAppointmentForm(id="",defaultDate=""){const a=state.appointments.fi
   let synced=true;
   if(window.BOAMEC_BACKEND?.enabled){try{const saved=await window.BOAMEC_BACKEND.syncSaveAppointment(a);if(saved===false)synced=false;else if(saved?.id&&saved.id!==a.id){a.id=saved.id;saveState()}}catch(err){console.error("[BOAMEC] Erro ao sincronizar agendamento:",err);synced=false}}
   closeModal();renderAll();toast(synced?"Agendamento salvo":"Agendamento salvo apenas neste aparelho: nao foi possivel sincronizar com o servidor.")}
-// A9: converter nao cria mais uma OS de R$0 direto — abre o assistente
-// pre-preenchido para revisar e finalizar. O agendamento so e removido
+// A9: converter nao cria mais uma OS de R$0 direto. Abre a tela da OS
+// pre-preenchida para revisar e salvar. O agendamento so e removido
 // (local e Supabase) quando a OS for salva de fato (ver saveCurrentOrder).
-async function convertAppointmentToOrder(id){const a=state.appointments.find(x=>x.id===id);if(!a)return;closeModal();const ok=await setScreen("new-os");if(!ok)return;convertingAppointmentId=id;selectedClient=clientByName(a.client)||{name:a.client,phones:[a.phone].filter(Boolean),vehicles:[{name:a.vehicle||"Veiculo",plate:a.plate||"Sem placa",color:a.color||"Cor nao informada"}]};selectedVehicle=selectedClient.vehicles[0]||null;selectedMechanic=state.mechanics.find(m=>m.name===a.mechanic)||selectedMechanic;const f=$("os-form").elements;f.client.value=a.client;f.customerComplaint.value=a.service||"";if(f.situation)f.situation.value="Em andamento";renderWizard();toast("Agendamento carregado no assistente de OS — revise e finalize")}
+async function convertAppointmentToOrder(id){const a=state.appointments.find(x=>x.id===id);if(!a)return;closeModal();const ok=await setScreen("new-os");if(!ok)return;convertingAppointmentId=id;selectedClient=clientByName(a.client)||null;selectedMechanic=state.mechanics.find(m=>m.name===a.mechanic)||selectedMechanic;const f=$("os-form").elements;f.client.value=a.client||"";f.phone.value=a.phone||selectedClient?.phones?.[0]||"";f.newVehicleName.value=a.vehicle||"";f.newVehiclePlate.value=a.plate||"";f.newVehicleColor.value=a.color||"";f.customerComplaint.value=a.service||"";if(f.situation)f.situation.value="Agendado para execução";renderWizard();renderVehiclePick();toast("Agendamento carregado na tela da OS. Confira e toque em Salvar OS.")}
 // M12: exclusao/cancelamento com confirmacao (antes nao existia
 // exclusao de nada, mas o menu prometia OS "canceladas"). OS paga nao
 // pode ser cancelada; agendamento cancelado usa o syncDeleteAppointment
@@ -673,7 +832,85 @@ async function doDelete(kind,id,plate=""){
   if(kind==="order"){const o=state.orders.find(x=>x.id===id);if(!o)return;if(o.paid){toast("OS paga nao pode ser cancelada.");return}o.status="Cancelada";o.statusKey="cancelled";saveState();if(backend){try{const ok=await backend.syncCancelOrder(o);if(ok===false)syncWarn("OS")}catch(err){console.error("[BOAMEC] Erro ao cancelar OS:",err);syncWarn("OS")}}renderAll();toast("OS cancelada");return}
   if(kind==="appointment"){state.appointments=state.appointments.filter(x=>x.id!==id);saveState();if(backend){try{const ok=await backend.syncDeleteAppointment(id);if(ok===false)syncWarn("Agendamento")}catch(err){console.error("[BOAMEC] Erro ao cancelar agendamento:",err);syncWarn("Agendamento")}}renderAll();toast("Agendamento cancelado");return}
 }
-function openModule(name){if(!access(permModule(name),name))return;const n=norm(name);if(n.includes("cliente"))return openClientsModule();if(n.includes("mecan"))return openMechanicsModule();if(n.includes("produto"))return openProductsModule();if(n.includes("compra"))return openPurchaseOrdersModule();if(n.includes("empresa"))return openCompanyModule();if(n.includes("marca"))return openBrandModule();if(n.includes("usu"))return openUsersModule();if(n.includes("ord"))return openOrdersModule("open");showModal("Modulo",name,'<div class="empty-state">Modulo disponivel para teste.</div>')}
+
+let referralDashboardCache=null;
+function referralStatusLabel(status){return{cadastrada:"Cadastrou",paga:"Pagou o anual, crédito em liberação",credito_liberado:"Crédito liberado",recusada:"Não contou",cancelada:"Cancelado"}[status]||status||"Aguardando"}
+function referralCreditStatusLabel(status){return{pendente:"Aguardando liberação",disponivel:"Disponível",reservado:"Reservado em um checkout",usado:"Usado",cancelado:"Cancelado",expirado:"Expirado"}[status]||status||""}
+async function openReferralModule(){
+  if(currentUser()?.role!=="Administrador"){toast("O Indique e Ganhe é só para o administrador da empresa.");return}
+  showModal("Indique e Ganhe","5 amigos no anual, 50% no seu anual",'<div class="empty-state">Carregando seu link e seus créditos...</div>',"","wide-modal");
+  try{
+    if(!window.BOAMEC_BACKEND?.enabled||typeof window.BOAMEC_BACKEND.getReferralDashboard!=="function")throw new Error("indisponivel");
+    const data=await window.BOAMEC_BACKEND.getReferralDashboard();
+    referralDashboardCache=data;
+    renderReferralDashboard(data);
+  }catch(error){
+    console.warn("[BOAMEC] Indique e Ganhe indisponivel:",error);
+    showModal("Indique e Ganhe","Recurso ainda não liberado",'<div class="empty-state">O Indique e Ganhe ainda não foi liberado neste banco de dados. Assim que a atualização for aplicada, seu link e seus créditos aparecem aqui.</div>',"","wide-modal");
+  }
+}
+function renderReferralDashboard(data){
+  const code=String(data?.codigo||"");
+  const link=`${location.origin}/?ref=${encodeURIComponent(code)}`;
+  const paid=Math.min(5,Number(data?.amigos_pagos||0));
+  const missing=Math.max(0,5-paid);
+  const available=Number(data?.credito_disponivel||0);
+  const pending=Number(data?.credito_pendente||0);
+  const reserved=Number(data?.credito_reservado||0);
+  const used=Number(data?.credito_usado||0);
+  const availablePercent=Math.min(50,Math.round((available/697)*100));
+  const progress=Math.min(100,(paid/5)*100);
+  const steps=[1,2,3,4,5].map(step=>`<div class="referral-step ${paid>=step?"done":""}"><strong>${step} ${step===1?"amigo":"amigos"}</strong><span>${step*10}%</span><small>${money(step*69.7)}</small></div>`).join("");
+  const indicated=Array.isArray(data?.indicados)?data.indicados:[];
+  const credits=Array.isArray(data?.creditos)?data.creditos:[];
+  const indicatedHtml=indicated.length?indicated.map(item=>`<div class="module-item"><div><strong>${escHtml(item.empresa||"Oficina indicada")}</strong><span>${escHtml(referralStatusLabel(item.status))}${item.libera_em&&item.status==="paga"?` · libera em ${escHtml(fmtDate(item.libera_em))}`:""}</span></div></div>`).join(""):'<div class="empty-state">Nenhum amigo cadastrado pelo seu link ainda.</div>';
+  const creditsHtml=credits.length?credits.map(credit=>`<div class="module-item"><div><strong>${money(credit.valor_restante)} de ${money(credit.valor_original)}</strong><span>${escHtml(referralCreditStatusLabel(credit.status))} · válido até ${escHtml(fmtDate(credit.expira_em))}</span></div></div>`).join(""):'<div class="empty-state">Nenhum crédito gerado ainda.</div>';
+  showModal("Indique e Ganhe","5 amigos no anual, 50% no seu anual",`
+    <div class="referral-panel">
+      <p class="referral-intro">Cada amigo que assinar o plano anual pelo seu link vale 10% para você. Com 5 amigos, seu desconto chega a 50% no plano anual. Seu amigo também ganha 10% e paga ${money(627.3)} no anual.</p>
+      <div class="referral-summary">
+        <article><span>Crédito disponível</span><strong>${money(available)}</strong><small>${availablePercent}% do plano anual</small></article>
+        <article><span>Aguardando liberação</span><strong>${money(pending)}</strong><small>Libera 7 dias após o pagamento do amigo</small></article>
+        <article><span>Amigos no anual</span><strong>${paid} de 5</strong><small>${missing?`Faltam ${missing} para chegar a 50%`:"Você chegou ao teto de 50% por anual"}</small></article>
+        <article><span>Cliques no link</span><strong>${Number(data?.cliques||0)}</strong><small>${Number(data?.amigos_cadastrados||0)} cadastro(s) pelo link</small></article>
+      </div>
+      <div class="referral-progress" aria-label="Progresso de amigos no plano anual"><span style="width:${progress}%"></span></div>
+      <div class="referral-steps">${steps}</div>
+      <label class="field referral-link-field"><span>Seu link de indicação</span><input id="referral-link" readonly value="${escAttr(link)}" /></label>
+      <div class="referral-actions">
+        <button class="primary-button" data-action="copy-referral-link" type="button">Copiar link</button>
+        <button class="soft-button green" data-action="share-referral-whatsapp" type="button">Enviar no WhatsApp</button>
+      </div>
+      <p class="referral-rules">O crédito vale por 12 meses a partir da liberação e entra automaticamente na sua próxima compra ou renovação do plano anual, com teto de ${money(348.5)} por anual. Não conta indicação da própria oficina, mesmo CNPJ ou CPF, mesmo e-mail ou empresa que já era cliente. Crédito acima do teto fica para o próximo anual.</p>
+      ${reserved?`<p class="referral-note">${money(reserved)} está reservado em um checkout iniciado. Se o pagamento não for concluído em 24 horas, o crédito volta automaticamente.</p>`:""}
+      ${used?`<p class="referral-note">Você já usou ${money(used)} em créditos de indicação.</p>`:""}
+      <h3 class="modal-subtitle">Amigos indicados</h3>
+      <div class="module-list">${indicatedHtml}</div>
+      <h3 class="modal-subtitle">Seus créditos</h3>
+      <div class="module-list">${creditsHtml}</div>
+    </div>`, "", "wide-modal");
+}
+async function copyReferralLink(){
+  const link=$("referral-link")?.value||"";
+  if(!link)return;
+  try{
+    await navigator.clipboard.writeText(link);
+    toast("Link de indicação copiado.");
+  }catch{
+    const input=$("referral-link");
+    input?.focus();
+    input?.select();
+    document.execCommand?.("copy");
+    toast("Link de indicação copiado.");
+  }
+}
+function shareReferralWhatsapp(){
+  const link=$("referral-link")?.value||"";
+  if(!link)return;
+  const text=`Uso o BOAMEC na minha oficina para organizar ordens de serviço, clientes e financeiro. Por este link você ganha 10% no plano anual: ${link}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`,"_blank","noopener,noreferrer");
+}
+function openModule(name){if(!access(permModule(name),name))return;const n=norm(name);if(n.includes("cliente"))return openClientsModule();if(n.includes("mecan"))return openMechanicsModule();if(n.includes("produto"))return openProductsModule();if(n.includes("compra"))return openPurchaseOrdersModule();if(n.includes("empresa"))return openCompanyModule();if(n.includes("marca"))return openBrandModule();if(n.includes("indique"))return openReferralModule();if(n.includes("usu"))return openUsersModule();if(n.includes("ord"))return openOrdersModule("open");showModal("Modulo",name,'<div class="empty-state">Modulo disponivel para teste.</div>')}
 function openOrdersModule(filter="open"){const list=state.orders.filter(o=>filter==="completed"?["done","paid"].includes(o.statusKey):!["done","paid","cancelled"].includes(o.statusKey));showModal("Indicador",filter==="completed"?"OS concluidas":"OS abertas",`<label class="modal-search"><span data-icon="search"></span><input data-modal-search="orders" placeholder="Buscar OS, cliente ou placa" /></label><div class="module-list">${list.map(o=>`<div class="module-item" data-search="${escAttr(norm(`${o.id} ${o.client} ${o.plate} ${o.vehicle} ${o.phone||""}`))}"><div><strong>OS #${o.id} · ${escHtml(o.client)}</strong><span>${veh(o)} · ${escHtml(o.status)} · ${money(total(o))}</span></div><div class="module-actions-inline"><button data-action="view-order" data-id="${o.id}" type="button">Abrir</button><button data-action="edit-order" data-id="${o.id}" type="button">Editar</button>${filter==="completed"&&!o.paid?`<button data-action="receive-order" data-id="${o.id}" type="button">Receber</button>`:""}${filter!=="completed"&&!o.paid?`<button data-action="cancel-order" data-id="${o.id}" type="button">Cancelar</button>`:""}</div></div>`).join("")}</div>`)}
 function openClientsModule(){showModal("Modulo","Clientes",`<label class="modal-search"><span data-icon="search"></span><input data-modal-search="clients" placeholder="Buscar cliente, telefone ou placa" /></label><div class="module-list">${state.clients.map(c=>`<div class="module-item" data-search="${escAttr(norm([c.name,...(c.phones||[]),...(c.vehicles||[]).map(v=>`${v.name} ${v.plate}`)].join(" ")))}"><div><strong>${escHtml(c.name)}</strong><span>${c.vehicles?.map(v=>`${escHtml(v.name)} · ${escHtml(v.plate)}`).join(" / ")||"Sem veiculo"}</span></div><button data-action="open-client-detail" data-client="${escAttr(c.name)}" type="button">Abrir</button></div>`).join("")}</div>`,`<button class="danger" data-action="open-client-form" data-context="module" type="button">Novo</button>`)}function openClientForm(context="module",name=""){clientFormContext=context;const c=clientByName(name)||{name:name||""};showModal("Cliente",name&&clientByName(name)?"Editar cliente":"Cadastrar cliente",`<label class="field"><span>Nome</span><input data-client-field="name" value="${escAttr(c.name||"")}" /></label><label class="field"><span>Telefone 1</span><input data-client-field="phone1" value="${escAttr(c.phones?.[0]||"")}" /></label><label class="field"><span>Telefone 2</span><input data-client-field="phone2" value="${escAttr(c.phones?.[1]||"")}" /></label><label class="field"><span>Endereco</span><input data-client-field="address" value="${escAttr(c.address||"")}" /></label>`,`<button data-action="close-modal" type="button">Cancelar</button><button class="danger" data-action="confirm-new-client" data-original-client="${escAttr(name)}" type="button">Salvar</button>`)}function readClientFromModal(){return{name:document.querySelector("[data-client-field='name']")?.value.trim()||"Cliente",phones:[document.querySelector("[data-client-field='phone1']")?.value.trim(),document.querySelector("[data-client-field='phone2']")?.value.trim()].filter(Boolean),address:document.querySelector("[data-client-field='address']")?.value.trim()||"",vehicles:[]}}// A13/A17: salva local, aguarda o sync e devolve se sincronizou.
 // M10: trim em todos os campos; avisa sobre homonimo (o segundo cliente
@@ -852,15 +1089,11 @@ function bindEvents(){document.addEventListener("click",e=>{const b=e.target.clo
   // handlers — o handler global nao deve intercepta-los (antes caia no
   // toast "Funcao disponivel para teste").
   if(b.closest("#screen-pdv")||[...b.attributes].some(at=>at.name.startsWith("data-produto")))return;
-  if(b.matches("[data-screen]")){setScreen(b.dataset.screen);return}const a=b.dataset.action,id=b.dataset.id;if(a==="login")return;if(a==="google-login"){e.preventDefault();return loginWithGoogle()}if(a==="logout")return logoutUser();if(a==="close-modal")return closeModal();if(a==="new-os"){closeModal();return setScreen("new-os")}if(a==="open-support")return openSupport();if(a==="install-app")return handleInstallApp();if(a==="support-guide")return showSupportGuide(b.dataset.guide);if(a==="support-suggestion")return openSupportSuggestion();if(a==="send-support-suggestion")return sendSupportSuggestion();if(a==="home-order-filter"){state.homeOrderFilter=b.dataset.filter;saveState();return renderHome()}if(a==="view-order")return openOrderModal(id);if(a==="edit-order")return editOrder(id);if(a==="receive-order")return openPaymentModal(id);if(a==="confirm-payment")return receiveOrder(id);if(a==="print-order")return printPreview(id);if(a==="pdf-order")return toast("Use Salvar como PDF na impressao");if(a==="confirm-print")return window.print();if(a==="new-appointment")return openAppointmentForm();if(a==="week-day"){selectedScheduleDate=b.dataset.date;if(document.querySelector("#screen-schedule")?.classList.contains("active"))renderSchedule();else setScreen("schedule");return}if(a==="edit-appointment")return openAppointmentForm(id);if(a==="save-appointment")return saveAppointment(id);if(a==="convert-appointment")return convertAppointmentToOrder(id);if(a==="open-module")return openModule(b.dataset.module);if(a==="select-client"){selectClient(clientById(b.dataset.id)||clientByName(b.dataset.client));return}if(a==="show-new-vehicle")return $("new-vehicle-fields").classList.remove("hidden");if(a==="select-vehicle"){selectedVehicle=selectedClient?.vehicles?.find(v=>v.plate===b.dataset.plate);renderVehiclePick();return renderWizardSummary()}if(a==="select-mechanic"){selectedMechanic=state.mechanics.find(m=>String(m.id)===String(b.dataset.id))||null;return renderMechanicCards()}if(a==="confirm-new-vehicle"){const f=$("os-form").elements;const plate=normPlate(f.newVehiclePlate.value);const owner=plate?findPlateOwner(plate):null;if(owner&&owner.client!==selectedClient){toast(`Placa ${plate} ja cadastrada para ${owner.client.name}.`);return}if(owner){selectedVehicle=owner.vehicle;renderWizardSummary();return toast("Veiculo ja cadastrado neste cliente.")}selectedVehicle={name:f.newVehicleName.value.trim()||"Veiculo",plate:plate||"Sem placa",color:f.newVehicleColor.value.trim()||"Cor nao informada"};
-  // A17: o veiculo novo passa a ser salvo no cliente (antes so ficava na
-  // memoria do assistente e se perdia).
-  if(selectedClient&&!(selectedClient.vehicles||[]).some(v=>normPlate(v.plate)===normPlate(selectedVehicle.plate))){selectedClient.vehicles=[...(selectedClient.vehicles||[]),selectedVehicle];saveClientRecord(selectedClient)}
-  renderWizardSummary();return toast("Veiculo adicionado")}if(a==="show-service-form"){$("service-entry-form").classList.remove("hidden");$("part-entry-form").classList.add("hidden");return}if(a==="show-part-form"){$("part-entry-form").classList.remove("hidden");$("service-entry-form").classList.add("hidden");return}if(a==="add-service")return addWizardItem("service");if(a==="add-part")return addWizardItem("part");if(a==="remove-item"){wizardItems.splice(Number(b.dataset.index),1);renderWizardItems();return renderWizardSummary()}if(a==="save-os")return saveCurrentOrder();if(a==="sheet-insert-service")return insertSheetItem("service");if(a==="sheet-insert-part")return insertSheetItem("part");if(a==="sheet-remove-item"){sheetItems.splice(Number(b.dataset.index),1);renderSheetItems();return}if(a==="sheet-pick-product"){const p=state.products.find(x=>String(x.id)===String(b.dataset.product));if(p){pendingPartProduct=p;const n=$("os-sheet-part-name"),v=$("os-sheet-part-value");if(n)n.value=p.name;if(v){v.value=String(Number(p.price||0)).replace(".",",");v.focus()}}return}if(a==="save-order-sheet")return saveOrderSheet();if(a==="print-current-os"||a==="pdf-current-os"||a==="whatsapp-current-os")return toast("OS pronta para envio");if(a==="finance-tab"){state.financeTab=b.dataset.tab;saveState();return renderFinance()}if(a==="filter-commissions"){state.financeCommissionFilter=b.dataset.filter;saveState();return renderFinance()}if(a==="select-visible-commissions")return selectVisibleCommissions();if(a==="pay-selected-commissions")return paySelectedCommissions();if(a==="pay-commission")return openCommissionPaymentModal([id]);if(a==="confirm-commission-payment")return confirmCommissionPayment((b.dataset.ids||"").split(",").filter(Boolean));if(a==="pay-payable")return payPayable(id);if(a==="confirm-pay-payable")return confirmPayPayable(id);if(a==="quick-payment")return openQuickPaymentModal();if(a==="toggle-payment-filter"){paymentFilter=paymentFilter==="all"?"pending":paymentFilter==="pending"?"paid":"all";return renderFinance()}if(a==="report-payable-range")return openPayablesRangeModal(b.dataset.range);if(a==="new-payable")return openPayableForm();if(a==="save-payable")return savePayable();if(a==="report-area"){state.reportArea=b.dataset.area;const ar=REPORT_AREAS.find(x=>x.id===b.dataset.area);if(ar)state.reportId=ar.reports[0].id;saveState();return renderReports()}if(a==="report-select"){state.reportId=b.dataset.report;saveState();return renderReports()}if(a==="report-period")return setReportPeriod(b.dataset.period);if(a==="export-report")return exportReport();if(a==="print-report")return window.print();if(a==="open-client-form")return openClientForm(b.dataset.context||"module",b.dataset.client||"");if(a==="confirm-new-client"){const c=readClientFromModal();saveClientRecord(c,b.dataset.originalClient||"");selectedClient=c;selectedVehicle=null;const f=$("os-form").elements;if(f)f.client.value=c.name;closeModal();renderWizard();renderAll();if(clientFormContext==="wizard"&&currentStep===0){currentStep=1;renderWizard();focusStepStart()}return toast("Cliente salvo")}if(a==="open-client-detail")return openClientDetail(b.dataset.client);if(a==="delete-client")return confirmDelete("client","cliente",b.dataset.id);if(a==="delete-vehicle")return confirmDelete("vehicle","veiculo",b.dataset.id,b.dataset.plate);if(a==="delete-mechanic")return confirmDelete("mechanic","mecanico",id);if(a==="delete-product")return confirmDelete("product","produto",id);if(a==="cancel-order")return confirmDelete("order",`OS #${id}`,id);if(a==="cancel-appointment")return confirmDelete("appointment","agendamento",id);if(a==="confirm-delete")return doDelete(b.dataset.kind,b.dataset.id,b.dataset.plate||"");if(a==="edit-client")return openClientForm("module",b.dataset.client);if(a==="new-mechanic")return openMechanicForm();if(a==="edit-mechanic")return openMechanicForm(id);if(a==="save-mechanic")return saveMechanic(id);if(a==="new-product")return openProductForm();if(a==="edit-product"||a==="view-product")return openProductForm(id);if(a==="new-stock-movement")return openStockMovementForm();if(a==="open-stock-movement")return openStockMovementForm(b.dataset.product||"");if(a==="save-stock-movement")return saveStockMovement();if(a==="new-stock-count")return createStockCount();if(a==="open-stock-count")return openStockCountDetail(id);if(a==="save-stock-count")return saveStockCountDetail(id);if(a==="finalize-stock-count")return finalizeStockCount(id);if(a==="apply-stock-count")return applyStockCountAdjustments(id);if(a==="back-to-products")return openProductsModule();if(a==="new-purchase-order")return openPurchaseOrderForm();if(a==="generate-low-stock-order")return generateLowStockPurchaseOrder();if(a==="save-purchase-order")return savePurchaseOrder();if(a==="open-purchase-order")return openPurchaseOrderDetail(id);if(a==="receive-purchase-order")return receivePurchaseOrder(id);if(a==="cancel-purchase-order")return cancelPurchaseOrder(id);if(a==="po-insert-item")return insertPoItem();if(a==="po-remove-item"){poDraftItems.splice(Number(b.dataset.index),1);renderPoItems();return}if(a==="po-pick-product"){const p=state.products.find(x=>String(x.id)===String(b.dataset.product));if(p){poPendingProduct=p;const n=$("po-item-name"),c=$("po-item-cost");if(n)n.value=p.name;if(c&&!c.value)c.value=String(Number(p.cost||0));if(c)c.focus()}return}if(a==="company-tab"){document.querySelectorAll(".company-panel").forEach(p=>p.classList.remove("active"));$(`company-panel-${b.dataset.tab}`)?.classList.add("active");document.querySelectorAll("[data-action='company-tab']").forEach(x=>x.classList.toggle("active",x===b));return}if(a==="company-person-type"){setCompanyPersonType(b.dataset.type);return}if(a==="remove-company-logo"){state.company.logo="";const prev=document.querySelector(".company-logo-preview");if(prev)prev.innerHTML=`<span>${escHtml((state.company.tradeName||"BOAMEC").slice(0,2).toUpperCase())}</span>`;return}if(a==="save-company")return saveCompany();if(a==="save-brand")return saveBrand();if(a==="new-user")return openUserForm();if(a==="edit-user")return openUserForm(id);if(a==="save-user")return saveUser(id,b);if(a==="back-to-users")return renderUsersModule();if(a==="resend-user-invite")return confirmUserAction("reenviar",id);if(a==="deactivate-user")return confirmUserAction("desativar",id);if(a==="reactivate-user")return confirmUserAction("reativar",id);if(a==="confirm-user-action")return runPendingUserAction(b);if(a==="save-invite-password")return saveInvitePassword(b);
+  if(b.matches("[data-screen]")){setScreen(b.dataset.screen);return}const a=b.dataset.action,id=b.dataset.id;if(a==="login")return;if(a==="google-login"){e.preventDefault();return loginWithGoogle()}if(a==="logout")return logoutUser();if(a==="close-modal")return closeModal();if(a==="new-os"){closeModal();return setScreen("new-os")}if(a==="open-support")return openSupport();if(a==="install-app")return handleInstallApp();if(a==="support-guide")return showSupportGuide(b.dataset.guide);if(a==="support-suggestion")return openSupportSuggestion();if(a==="send-support-suggestion")return sendSupportSuggestion();if(a==="home-order-filter"){state.homeOrderFilter=b.dataset.filter;saveState();return renderHome()}if(a==="view-order")return openOrderModal(id);if(a==="edit-order")return editOrder(id);if(a==="receive-order")return openPaymentModal(id);if(a==="confirm-payment")return receiveOrder(id);if(a==="print-order")return printPreview(id);if(a==="pdf-order")return toast("Use Salvar como PDF na impressao");if(a==="confirm-print")return window.print();if(a==="new-appointment")return openAppointmentForm();if(a==="week-day"){selectedScheduleDate=b.dataset.date;if(document.querySelector("#screen-schedule")?.classList.contains("active"))renderSchedule();else setScreen("schedule");return}if(a==="edit-appointment")return openAppointmentForm(id);if(a==="save-appointment")return saveAppointment(id);if(a==="convert-appointment")return convertAppointmentToOrder(id);if(a==="open-module")return openModule(b.dataset.module);if(a==="copy-referral-link")return copyReferralLink();if(a==="share-referral-whatsapp")return shareReferralWhatsapp();if(a==="select-client"){selectClient(clientById(b.dataset.id)||clientByName(b.dataset.client));return}if(a==="select-vehicle"){const v=selectedClient?.vehicles?.find(x=>x.plate===b.dataset.plate);if(v)talaoFillVehicle(v);return}if(a==="select-mechanic"){selectedMechanic=state.mechanics.find(m=>String(m.id)===String(b.dataset.id))||null;return renderMechanicCards()}if(a==="save-os")return saveTalao(false);if(a==="talao-add-service"){talaoAddRow("service",null,true);return}if(a==="talao-add-part"){talaoAddRow("part",null,true);return}if(a==="talao-remove-row"){b.closest("[data-talao-row]")?.remove();renderTalaoTotals();return}if(a==="talao-save")return saveTalao(false);if(a==="talao-save-print")return saveTalao(true);if(a==="talao-pick-client"){if(selectClient(clientById(b.dataset.id)||clientByName(b.dataset.client)))$("os-form").elements.newVehicleName.focus();return}if(a==="talao-pick-vehicle"){const v=selectedClient?.vehicles?.find(x=>x.plate===b.dataset.plate);if(v)talaoFillVehicle(v);return}if(a==="sheet-insert-service")return insertSheetItem("service");if(a==="sheet-insert-part")return insertSheetItem("part");if(a==="sheet-remove-item"){sheetItems.splice(Number(b.dataset.index),1);renderSheetItems();return}if(a==="sheet-pick-product"){const p=state.products.find(x=>String(x.id)===String(b.dataset.product));if(p){pendingPartProduct=p;const n=$("os-sheet-part-name"),v=$("os-sheet-part-value");if(n)n.value=p.name;if(v){v.value=String(Number(p.price||0)).replace(".",",");v.focus()}}return}if(a==="save-order-sheet")return saveOrderSheet();if(a==="print-current-os")return saveTalao(true);if(a==="finance-tab"){state.financeTab=b.dataset.tab;saveState();return renderFinance()}if(a==="filter-commissions"){state.financeCommissionFilter=b.dataset.filter;saveState();return renderFinance()}if(a==="select-visible-commissions")return selectVisibleCommissions();if(a==="pay-selected-commissions")return paySelectedCommissions();if(a==="pay-commission")return openCommissionPaymentModal([id]);if(a==="confirm-commission-payment")return confirmCommissionPayment((b.dataset.ids||"").split(",").filter(Boolean));if(a==="pay-payable")return payPayable(id);if(a==="confirm-pay-payable")return confirmPayPayable(id);if(a==="quick-payment")return openQuickPaymentModal();if(a==="toggle-payment-filter"){paymentFilter=paymentFilter==="all"?"pending":paymentFilter==="pending"?"paid":"all";return renderFinance()}if(a==="report-payable-range")return openPayablesRangeModal(b.dataset.range);if(a==="new-payable")return openPayableForm();if(a==="save-payable")return savePayable();if(a==="report-area"){state.reportArea=b.dataset.area;const ar=REPORT_AREAS.find(x=>x.id===b.dataset.area);if(ar)state.reportId=ar.reports[0].id;saveState();return renderReports()}if(a==="report-select"){state.reportId=b.dataset.report;saveState();return renderReports()}if(a==="report-period")return setReportPeriod(b.dataset.period);if(a==="export-report")return exportReport();if(a==="print-report")return window.print();if(a==="open-client-form")return openClientForm(b.dataset.context||"module",b.dataset.client||"");if(a==="confirm-new-client"){const c=readClientFromModal();saveClientRecord(c,b.dataset.originalClient||"");closeModal();renderAll();if($("screen-new-os")?.classList.contains("active")){selectClient(clientByName(c.name)||c);renderWizard()}return toast("Cliente salvo")}if(a==="open-client-detail")return openClientDetail(b.dataset.client);if(a==="delete-client")return confirmDelete("client","cliente",b.dataset.id);if(a==="delete-vehicle")return confirmDelete("vehicle","veiculo",b.dataset.id,b.dataset.plate);if(a==="delete-mechanic")return confirmDelete("mechanic","mecanico",id);if(a==="delete-product")return confirmDelete("product","produto",id);if(a==="cancel-order")return confirmDelete("order",`OS #${id}`,id);if(a==="cancel-appointment")return confirmDelete("appointment","agendamento",id);if(a==="confirm-delete")return doDelete(b.dataset.kind,b.dataset.id,b.dataset.plate||"");if(a==="edit-client")return openClientForm("module",b.dataset.client);if(a==="new-mechanic")return openMechanicForm();if(a==="edit-mechanic")return openMechanicForm(id);if(a==="save-mechanic")return saveMechanic(id);if(a==="new-product")return openProductForm();if(a==="edit-product"||a==="view-product")return openProductForm(id);if(a==="new-stock-movement")return openStockMovementForm();if(a==="open-stock-movement")return openStockMovementForm(b.dataset.product||"");if(a==="save-stock-movement")return saveStockMovement();if(a==="new-stock-count")return createStockCount();if(a==="open-stock-count")return openStockCountDetail(id);if(a==="save-stock-count")return saveStockCountDetail(id);if(a==="finalize-stock-count")return finalizeStockCount(id);if(a==="apply-stock-count")return applyStockCountAdjustments(id);if(a==="back-to-products")return openProductsModule();if(a==="new-purchase-order")return openPurchaseOrderForm();if(a==="generate-low-stock-order")return generateLowStockPurchaseOrder();if(a==="save-purchase-order")return savePurchaseOrder();if(a==="open-purchase-order")return openPurchaseOrderDetail(id);if(a==="receive-purchase-order")return receivePurchaseOrder(id);if(a==="cancel-purchase-order")return cancelPurchaseOrder(id);if(a==="po-insert-item")return insertPoItem();if(a==="po-remove-item"){poDraftItems.splice(Number(b.dataset.index),1);renderPoItems();return}if(a==="po-pick-product"){const p=state.products.find(x=>String(x.id)===String(b.dataset.product));if(p){poPendingProduct=p;const n=$("po-item-name"),c=$("po-item-cost");if(n)n.value=p.name;if(c&&!c.value)c.value=String(Number(p.cost||0));if(c)c.focus()}return}if(a==="company-tab"){document.querySelectorAll(".company-panel").forEach(p=>p.classList.remove("active"));$(`company-panel-${b.dataset.tab}`)?.classList.add("active");document.querySelectorAll("[data-action='company-tab']").forEach(x=>x.classList.toggle("active",x===b));return}if(a==="company-person-type"){setCompanyPersonType(b.dataset.type);return}if(a==="remove-company-logo"){state.company.logo="";const prev=document.querySelector(".company-logo-preview");if(prev)prev.innerHTML=`<span>${escHtml((state.company.tradeName||"BOAMEC").slice(0,2).toUpperCase())}</span>`;return}if(a==="save-company")return saveCompany();if(a==="save-brand")return saveBrand();if(a==="new-user")return openUserForm();if(a==="edit-user")return openUserForm(id);if(a==="save-user")return saveUser(id,b);if(a==="back-to-users")return renderUsersModule();if(a==="resend-user-invite")return confirmUserAction("reenviar",id);if(a==="deactivate-user")return confirmUserAction("desativar",id);if(a==="reactivate-user")return confirmUserAction("reativar",id);if(a==="confirm-user-action")return runPendingUserAction(b);if(a==="save-invite-password")return saveInvitePassword(b);
   // A16: sem fallback generico — botao sem acao mapeada e ignorado em
   // silencio (antes todo clique caia no toast "Funcao disponivel para
   // teste", inclusive cliques no PDV e no modulo de produtos).
-});$("login-form")?.addEventListener("submit",e=>{e.preventDefault();const form=e.currentTarget;if(form?.dataset.mode==="signup"){if(window.BOAMEC_BACKEND?.enabled&&typeof window.BOAMEC_BACKEND.registerAccount==="function")window.BOAMEC_BACKEND.registerAccount();else showLogin("O cadastro não está disponível no momento. Tente novamente mais tarde.");return}loginUser()});$("global-search-input")?.addEventListener("input",e=>renderSearch(e.target.value));$("next-step")?.addEventListener("click",nextWizardStep);$("prev-step")?.addEventListener("click",()=>{if(currentStep>0){currentStep--;renderWizard();focusStepStart()}});$("os-form")?.addEventListener("input",e=>{if(e.target?.name==="client")clientHighlight=0;renderClientResults();renderWizardSummary()});$("modal")?.addEventListener("input",e=>{if(e.target.id==="os-sheet-part-name"){pendingPartProduct=null;renderPartSuggestions();return}if(e.target.id==="po-item-name"){poPendingProduct=null;renderPoProductSuggestions();return}if(e.target.id==="os-sheet-discount"){const t=$("os-sheet-total");if(t)t.textContent=money(sheetTotal());return}if(e.target.id==="payment-discount-value")updatePaymentSummary(document.querySelector("[data-action='confirm-payment']")?.dataset.id);if(e.target.matches("[data-commission-check]"))updateSelectedCommissionTotal();if(e.target.matches("[data-modal-search]")){const q=norm(e.target.value);document.querySelectorAll("#modal-body .module-list .module-item").forEach(el=>{el.style.display=!q||norm(el.dataset.search||el.textContent).includes(q)?"":"none"})}});$("modal")?.addEventListener("focusin",e=>{if(e.target.id==="os-sheet-part-name")renderPartSuggestions();if(e.target.id==="po-item-name")renderPoProductSuggestions()});
+});$("login-form")?.addEventListener("submit",e=>{e.preventDefault();const form=e.currentTarget;if(form?.dataset.mode==="signup"){if(window.BOAMEC_BACKEND?.enabled&&typeof window.BOAMEC_BACKEND.registerAccount==="function")window.BOAMEC_BACKEND.registerAccount();else showLogin("O cadastro não está disponível no momento. Tente novamente mais tarde.");return}loginUser()});$("global-search-input")?.addEventListener("input",e=>renderSearch(e.target.value));$("next-step")?.addEventListener("click",nextWizardStep);$("prev-step")?.addEventListener("click",()=>{if(currentStep>0){currentStep--;renderWizard();focusStepStart()}});$("os-form")?.addEventListener("input",e=>{const f=$("os-form").elements;if(e.target?.name==="client"){clientHighlight=0;const exact=clientByName(e.target.value.trim());if(exact&&selectedClient!==exact)selectClient(exact);else renderClientResults()}if(e.target?.name==="newVehiclePlate"){const owner=findPlateOwner(e.target.value);if(owner&&norm(f.client.value)!==norm(owner.client.name)){selectClient(owner.client);talaoFillVehicle(owner.vehicle);toast(`Placa de ${owner.client.name}. Cliente e veículo preenchidos.`)}}if(e.target?.classList?.contains("talao-item-name")&&e.target.closest("[data-talao-row]")?.dataset.talaoRow==="part"){const prod=findProductForWizard(e.target.value);const valEl=e.target.closest("[data-talao-row]").querySelector(".talao-item-value");if(prod&&valEl&&!valEl.value.trim())valEl.value=String(Number(prod.price||0)).replace(".",",")}renderTalaoTotals()});$("os-form")?.addEventListener("submit",e=>{e.preventDefault();saveTalao(false)});$("modal")?.addEventListener("input",e=>{if(e.target.id==="os-sheet-part-name"){pendingPartProduct=null;renderPartSuggestions();return}if(e.target.id==="po-item-name"){poPendingProduct=null;renderPoProductSuggestions();return}if(e.target.id==="os-sheet-discount"){const t=$("os-sheet-total");if(t)t.textContent=money(sheetTotal());return}if(e.target.id==="payment-discount-value")updatePaymentSummary(document.querySelector("[data-action='confirm-payment']")?.dataset.id);if(e.target.matches("[data-commission-check]"))updateSelectedCommissionTotal();if(e.target.matches("[data-modal-search]")){const q=norm(e.target.value);document.querySelectorAll("#modal-body .module-list .module-item").forEach(el=>{el.style.display=!q||norm(el.dataset.search||el.textContent).includes(q)?"":"none"})}});$("modal")?.addEventListener("focusin",e=>{if(e.target.id==="os-sheet-part-name")renderPartSuggestions();if(e.target.id==="po-item-name")renderPoProductSuggestions()});
 $("modal")?.addEventListener("focusout",e=>{if(e.target.id==="os-sheet-part-name"){const list=$("os-sheet-part-suggestions");if(list)setTimeout(()=>list.classList.remove("show"),150)}if(e.target.id==="po-item-name"){const list=$("po-item-suggestions");if(list)setTimeout(()=>list.classList.remove("show"),150)}});
 $("modal")?.addEventListener("change",e=>{if(e.target.matches("[data-user-field='role']"))applyUserRolePreset(e.target.value);if(e.target.id==="payment-discount-type")updatePaymentSummary(document.querySelector("[data-action='confirm-payment']")?.dataset.id);if(e.target.id==="company-logo-input"){const f=e.target.files&&e.target.files[0];if(!f)return;if(!f.type.startsWith("image/")){toast("Escolha um arquivo de imagem.");e.target.value="";return}if(f.size>2*1024*1024){toast("A logomarca deve ter no máximo 2 MB.");e.target.value="";return}const r=new FileReader();r.onload=()=>{state.company.logo=String(r.result||"");const prev=document.querySelector(".company-logo-preview");if(prev)prev.innerHTML=`<img src="${escAttr(state.company.logo)}" alt="Logomarca da empresa" />`};r.readAsDataURL(f)}});$("commission-mechanic-filter")?.addEventListener("change",e=>{state.commissionMechanicFilter=e.target.value;saveState();renderFinance()});$("report-start")?.addEventListener("change",e=>{reportPeriod="custom";reportStart=e.target.value;renderReports()});$("report-end")?.addEventListener("change",e=>{reportPeriod="custom";reportEnd=e.target.value;renderReports()});$("report-search")?.addEventListener("input",e=>{reportSearch=e.target.value;renderReportList()});$("report-date-basis")?.addEventListener("change",e=>{reportDateBasis=e.target.value;renderReports()});$("report-os-status")?.addEventListener("change",e=>{reportOsStatus=e.target.value;renderReports()});$("report-format")?.addEventListener("change",()=>updateReportDownloadButton());document.addEventListener("keydown",e=>{
   // Modal aberto: Enter percorre os campos do cadastro de cliente
@@ -882,48 +1115,31 @@ $("modal")?.addEventListener("change",e=>{if(e.target.matches("[data-user-field=
     return;
   }
   if(!$("screen-new-os")?.classList.contains("active"))return;
-  const f=$("os-form").elements,ae=document.activeElement;
-  // F2 no passo do cliente: abre o cadastro com o nome ja digitado.
-  if(e.key==="F2"&&currentStep===0){e.preventDefault();openClientForm("wizard",f.client.value.trim());const nf=document.querySelector("[data-client-field='name']");if(nf){nf.focus();nf.select()}return}
-  // Setas sobem/descem na lista do passo atual.
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
-    const d=e.key==="ArrowDown"?1:-1;
-    if(currentStep===0){const n=clientSearchResults().length;if(n){e.preventDefault();clientHighlight=(clientHighlight+d+n)%n;renderClientResults()}return}
-    if(currentStep===1){const n=(selectedClient?.vehicles||[]).length;if(n){e.preventDefault();vehicleHighlight=(vehicleHighlight+d+n)%n;renderVehiclePick()}return}
-    if(currentStep===4){const n=state.mechanics.length;if(n){e.preventDefault();mechanicHighlight=(mechanicHighlight+d+n)%n;renderMechanicCards()}return}
+  if(e.key!=="Enter")return;
+  const ae=document.activeElement;
+  if(ae?.tagName==="BUTTON"||ae?.tagName==="TEXTAREA"||ae?.tagName==="SELECT")return;
+  e.preventDefault();
+  const row=ae?.closest?.("[data-talao-row]");
+  if(row){
+    if(ae.classList.contains("talao-item-name")){row.querySelector(".talao-item-value")?.focus();return}
+    const type=row.dataset.talaoRow;
+    const rows=[...document.querySelectorAll(`[data-talao-row="${type}"]`)];
+    const next=rows[rows.indexOf(row)+1];
+    if(next)next.querySelector(".talao-item-name")?.focus();
+    else talaoAddRow(type,null,true);
     return;
   }
-  if(e.key!=="Enter")return;
-  // Enter com um card da lista focado: escolhe e ja avanca.
-  if(ae?.matches(".result-card")){e.preventDefault();if(selectClient(clientById(ae.dataset.id)||clientByName(ae.dataset.client)))nextWizardStep();return}
-  if(ae?.matches(".vehicle-card:not(.add-card)")){e.preventDefault();const v=selectedClient?.vehicles?.find(x=>x.plate===ae.dataset.plate);if(v){selectedVehicle=v;renderVehiclePick();renderWizardSummary();nextWizardStep()}return}
-  if(ae?.matches(".mechanic-card")){e.preventDefault();const m=state.mechanics.find(x=>String(x.id)===String(ae.dataset.id));if(m){selectedMechanic=m;renderMechanicCards();nextWizardStep()}return}
-  // Enter em outro botao ou no relato: comportamento padrao do navegador.
-  if(ae?.tagName==="BUTTON"||ae?.tagName==="TEXTAREA")return;
-  e.preventDefault();
-  if(currentStep===0){nextWizardStep();return}
-  if(currentStep===1){
-    const nvOpen=!$("new-vehicle-fields").classList.contains("hidden");
-    if(nvOpen){
-      if(ae===f.newVehicleName){f.newVehiclePlate.focus();return}
-      if(ae===f.newVehiclePlate){f.newVehicleColor.focus();return}
-      if(ae===f.newVehicleColor){document.querySelector('[data-action="confirm-new-vehicle"]')?.click();if(selectedVehicle)nextWizardStep();return}
-      nextWizardStep();return;
-    }
-    const vs=selectedClient?.vehicles||[];
-    if(!vs.length){$("new-vehicle-fields").classList.remove("hidden");f.newVehicleName.focus();return}
-    if(selectVehicleByIndex(vehicleHighlight))nextWizardStep();return;
+  const f=$("os-form").elements;
+  if(ae===f.client){
+    const pick=clientByName(ae.value.trim())||clientSearchResults()[0];
+    if(pick&&norm(pick.name)!==norm(ae.value.trim())){selectClient(pick);f.newVehicleName.focus();return}
+    if(pick)selectClient(pick);
+    f.phone.focus();return;
   }
-  if(currentStep===2){if(ae===f.km)f.situation.focus();else nextWizardStep();return}
-  if(currentStep===3){
-    if(ae===f.serviceName){f.serviceValue.focus();return}
-    if(ae===f.serviceValue){addWizardItem("service");f.serviceName.focus();return}
-    if(ae===f.partName){f.partValue.focus();return}
-    if(ae===f.partValue){addWizardItem("part");f.partName.focus();return}
-    nextWizardStep();return;
-  }
-  if(currentStep===4){selectMechanicByIndex(mechanicHighlight);nextWizardStep();return}
-  nextWizardStep();
+  const fields=[f.phone,f.newVehicleName,f.newVehiclePlate,f.openedDate,f.km,f.situation,f.newVehicleColor];
+  const i=fields.indexOf(ae);
+  if(i>=0&&i<fields.length-1){fields[i+1].focus();return}
+  document.querySelector("[data-talao-row='service'] .talao-item-name")?.focus();
 })}
 function init(){ensureTrial();renderAll();if(stateLoadWarning)toast(stateLoadWarning);bindEvents();setupPwa();const isOAuthCallback=window.location.hash.includes("access_token=")||window.location.search.includes("code=");if(isOAuthCallback){showLogin("Verificando acesso com Google...");
   // M22: se o backend nao concluir o callback (desabilitado ou com

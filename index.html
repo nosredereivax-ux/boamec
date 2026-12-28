@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="BOAMEC" />
-    <link rel="stylesheet" href="./styles.css?v=4" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
     <link rel="stylesheet" href="./produtos.css?v=1" />
   </head>
   <body>
@@ -295,65 +295,45 @@
             </button>
             <div>
               <p class="eyebrow" id="wizard-kicker">Nova OS</p>
-              <h1 id="new-os-title">Fluxo guiado</h1>
+              <h1 id="new-os-title">Lançar ordem de serviço</h1>
             </div>
           </header>
 
-          <div class="stepper" aria-label="Etapas da ordem de serviço">
-            <span class="step active"></span>
-            <span class="step"></span>
-            <span class="step"></span>
-            <span class="step"></span>
-            <span class="step"></span>
-            <span class="step"></span>
-            <span class="step"></span>
-          </div>
+          <p class="wizard-hints">Tudo em uma tela só, igual ao talão. Escreva de cima para baixo e toque em Salvar OS no fim.</p>
 
-          <p class="wizard-hints">Enter avança · ↑ ↓ escolhe na lista · F2 cadastra cliente</p>
-
-          <form class="wizard-card" id="os-form">
-            <div class="wizard-step active" data-step="0">
-              <h2>Cliente</h2>
-              <label class="field search-field">
-                <span>Buscar ou cadastrar cliente</span>
-                <input name="client" type="text" placeholder="Digite nome ou telefone do cliente" />
+          <form class="wizard-card talao-card" id="os-form">
+            <div class="talao-top">
+              <label class="field talao-wide">
+                <span>Cliente</span>
+                <input name="client" type="text" list="talao-clients" autocomplete="off" placeholder="Nome do cliente" />
               </label>
-              <div class="search-results compact-results" id="client-search-results"></div>
-              <button class="soft-button" data-action="open-client-form" data-context="wizard" type="button">
-                <span data-icon="plus"></span>Cadastrar novo cliente
-              </button>
-            </div>
-
-            <div class="wizard-step" data-step="1">
-              <h2>Veículo</h2>
-              <div class="vehicle-pick" id="vehicle-pick"></div>
-              <div class="inline-form hidden" id="new-vehicle-fields">
-                <label class="field">
-                  <span>Modelo do novo veículo</span>
-                  <input name="newVehicleName" type="text" placeholder="Ex: Chevrolet Onix" />
-                </label>
-                <label class="field">
-                  <span>Placa</span>
-                  <input name="newVehiclePlate" type="text" placeholder="ABC-1D23" />
-                </label>
-                <label class="field">
-                  <span>Cor do veículo</span>
-                  <input name="newVehicleColor" type="text" placeholder="Ex: Prata" />
-                </label>
-                <button class="soft-button" data-action="confirm-new-vehicle" type="button">
-                  <span data-icon="check"></span>Usar este veículo
-                </button>
-              </div>
-            </div>
-
-            <div class="wizard-step" data-step="2">
-              <h2>Entrada</h2>
-              <label class="field"><span>KM do veículo</span><input name="km" inputmode="numeric" placeholder="Digite o KM atual" /></label>
+              <datalist id="talao-clients"></datalist>
+              <label class="field">
+                <span>Telefone</span>
+                <input name="phone" type="tel" autocomplete="off" placeholder="(00) 00000-0000" />
+              </label>
+              <label class="field talao-wide">
+                <span>Veículo</span>
+                <input name="newVehicleName" type="text" list="talao-vehicles" autocomplete="off" placeholder="Ex: Gol, Onix, Hilux" />
+              </label>
+              <datalist id="talao-vehicles"></datalist>
+              <label class="field">
+                <span>Placa</span>
+                <input name="newVehiclePlate" type="text" autocomplete="off" placeholder="ABC-1D23" />
+              </label>
+              <label class="field">
+                <span>Data</span>
+                <input name="openedDate" type="date" />
+              </label>
+              <label class="field">
+                <span>KM</span>
+                <input name="km" type="text" inputmode="numeric" autocomplete="off" placeholder="KM do veículo" />
+              </label>
               <label class="field">
                 <span>Situação</span>
                 <select name="situation">
                   <option>Rascunho</option>
-                  <option>Aberta</option>
+                  <option selected>Aberta</option>
                   <option>Check-in realizado</option>
                   <option>Em diagnóstico</option>
                   <option>Aguardando orçamento</option>
@@ -368,96 +348,53 @@
                   <option>Paga</option>
                 </select>
               </label>
-            </div>
-
-            <div class="wizard-step" data-step="3">
-              <h2>Serviços e peças</h2>
               <label class="field">
-                <span>Problema relatado pelo cliente</span>
-                <textarea name="customerComplaint" rows="3" placeholder="Ex: Cliente relatou barulho ao frear e volante tremendo acima de 80 km/h"></textarea>
+                <span>Cor</span>
+                <input name="newVehicleColor" type="text" autocomplete="off" placeholder="Cor do veículo" />
               </label>
-              <label class="field">
-                <span>Diagnóstico do mecânico (opcional)</span>
-                <textarea name="diagnosis" rows="3" placeholder="Ex: Amortecedor dianteiro direito com folga, coxim trincado"></textarea>
+            </div>
+            <div class="talao-suggestions" id="talao-client-suggestions"></div>
+            <div class="talao-suggestions" id="talao-vehicle-suggestions"></div>
+
+            <h2 class="talao-section">Serviços prestados</h2>
+            <div class="talao-head" aria-hidden="true"><span>Serviço</span><span>Valor R$</span><span></span></div>
+            <div id="talao-services"></div>
+            <button class="soft-button talao-add" data-action="talao-add-service" type="button"><span data-icon="plus"></span>Adicionar serviço</button>
+
+            <h2 class="talao-section">Peças</h2>
+            <div class="talao-head" aria-hidden="true"><span>Peça</span><span>Valor R$</span><span></span></div>
+            <div id="talao-parts"></div>
+            <datalist id="talao-products"></datalist>
+            <button class="soft-button talao-add" data-action="talao-add-part" type="button"><span data-icon="plus"></span>Adicionar peça</button>
+            <p class="talao-note">Na peça, se o nome for igual ao do estoque, o preço vem do cadastro e a peça sai do estoque ao salvar. Se não for, escreva o nome e o valor normalmente.</p>
+
+            <div class="talao-totals">
+              <label class="field talao-discount">
+                <span>Desconto R$</span>
+                <input name="discount" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" />
               </label>
-              <div class="item-stack" id="service-items"></div>
-              <div class="action-row">
-                <button class="soft-button" data-action="show-service-form" type="button"><span data-icon="plus"></span>Serviço</button>
-                <button class="soft-button" data-action="show-part-form" type="button"><span data-icon="plus"></span>Peça</button>
-              </div>
-              <div class="inline-form hidden" id="service-entry-form">
-                <div class="form-grid">
-                  <label class="field">
-                    <span>Serviço executado</span>
-                    <input name="serviceName" type="text" placeholder="Ex: Alinhamento e balanceamento" />
-                  </label>
-                  <label class="field">
-                    <span>Valor da mão de obra</span>
-                    <input name="serviceValue" type="text" inputmode="decimal" placeholder="0,00" />
-                  </label>
-                </div>
-                <button class="soft-button" data-action="add-service" type="button"><span data-icon="check"></span>Adicionar serviço</button>
-              </div>
-              <div class="inline-form hidden" id="part-entry-form">
-                <div class="form-grid">
-                  <label class="field">
-                    <span>Peça utilizada</span>
-                    <input name="partName" type="text" list="part-product-list" autocomplete="off" placeholder="Ex: Pastilha de freio" />
-                    <datalist id="part-product-list"></datalist>
-                  </label>
-                  <label class="field">
-                    <span>Valor da peça</span>
-                    <input name="partValue" type="text" inputmode="decimal" placeholder="0,00" />
-                  </label>
-                </div>
-                <button class="soft-button" data-action="add-part" type="button"><span data-icon="check"></span>Adicionar peça</button>
+              <div class="talao-total-lines">
+                <span>Serviços <strong id="talao-labor-total">R$ 0,00</strong></span>
+                <span>Peças <strong id="talao-parts-total">R$ 0,00</strong></span>
+                <span class="talao-grand">Total <strong id="talao-total">R$ 0,00</strong></span>
               </div>
             </div>
 
-            <div class="wizard-step" data-step="4">
-              <h2>Mecânico</h2>
-              <!-- A6: os cards sao renderizados por renderMechanicCards()
-                   a partir de state.mechanics (antes eram 3 botoes fixos
-                   Carlos/Rafael/Diego, e o "Carlos" vinha preselecionado). -->
-              <div class="mechanic-grid" id="mechanic-pick"></div>
+            <label class="field">
+              <span>OBS</span>
+              <textarea name="customerComplaint" rows="3" placeholder="Observação ou problema relatado pelo cliente"></textarea>
+            </label>
+            <input name="diagnosis" type="hidden" value="" />
+
+            <label class="field">
+              <span>Mecânico</span>
+              <select id="talao-mechanic" name="mechanic"></select>
+            </label>
+
+            <div class="talao-actions">
+              <button class="primary-button talao-save" data-action="talao-save" type="button">Salvar OS</button>
+              <button class="secondary-button talao-print" data-action="talao-save-print" type="button">Salvar e imprimir</button>
             </div>
-
-            <div class="wizard-step" data-step="5">
-              <h2>Valores</h2>
-              <div class="total-box">
-                <span>Mão de obra</span><strong>R$ 0,00</strong>
-                <span>Peças</span><strong>R$ 0,00</strong>
-                <span>Comissão</span><strong>R$ 0,00</strong>
-                <span>Total</span><strong>R$ 0,00</strong>
-              </div>
-              <div class="payment-options">
-                <button class="pill selected" type="button">Pendente</button>
-                <button class="pill" type="button">Pago agora</button>
-                <button class="pill" type="button">Parcial</button>
-              </div>
-            </div>
-
-            <div class="wizard-step" data-step="6">
-              <h2>Finalizar</h2>
-              <div class="confirm-card">
-                <strong>Nova OS</strong>
-                <span>Cliente · Veículo · Placa</span>
-                <span>Total R$ 0,00 · Mecânico</span>
-              </div>
-              <div class="finish-grid">
-                <button class="soft-button" data-action="save-os" type="button"><span data-icon="save"></span>Salvar</button>
-                <button class="soft-button" data-action="print-current-os" type="button"><span data-icon="printer"></span>Imprimir</button>
-                <button class="soft-button" data-action="pdf-current-os" type="button"><span data-icon="file"></span>PDF</button>
-                <button class="soft-button green" data-action="whatsapp-current-os" type="button"><span data-icon="message"></span>WhatsApp</button>
-              </div>
-            </div>
-
-            <aside class="os-summary" id="os-summary" aria-label="Resumo da ordem de serviço"></aside>
-
-            <footer class="wizard-actions">
-              <button class="secondary-button" id="prev-step" type="button">Voltar</button>
-              <button class="primary-button" id="next-step" type="button">Continuar</button>
-            </footer>
           </form>
         </section>
 
@@ -602,6 +539,7 @@
             <button class="menu-card" data-action="open-module" data-module="Empresa" type="button"><span data-icon="file"></span><strong>Empresa</strong><small>Dados do cabeçalho da OS</small></button>
             <button class="menu-card" data-action="open-module" data-module="Marca" type="button"><span data-icon="file"></span><strong>Marca do sistema</strong><small>Logo e cores automáticas</small></button>
             <button class="menu-card" data-action="open-module" data-module="Usuários" type="button"><span data-icon="user-check"></span><strong>Usuários</strong><small>Acessos e permissões</small></button>
+            <button class="menu-card" id="referral-menu-card" data-action="open-module" data-module="Indique e Ganhe" type="button" hidden><span data-icon="gift"></span><strong>Indique e Ganhe</strong><small>5 amigos no anual, 50% no seu anual</small></button>
             <button class="menu-card" data-action="logout" type="button"><span data-icon="logout"></span><strong>Sair</strong><small data-current-user-email>Encerrar sessão neste aparelho</small></button>
           </div>
         </section>
@@ -631,9 +569,9 @@
 
     <script src="./config.js?v=2"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="./app.js?v=3"></script>
+    <script src="./app.js?v=4"></script>
     <script src="./produtos-cadastro.js?v=1"></script>
     <script src="./pdv.js?v=1"></script>
-    <script src="./supabase-production.js?v=5"></script>
+    <script src="./supabase-production.js?v=6"></script>
   </body>
 </html>

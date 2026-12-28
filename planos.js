@@ -40,6 +40,32 @@
     }
     checkoutContext = { token: session.access_token, empresa_id: profile.empresa_id, email: session.user.email };
     buttons.forEach((button) => { button.disabled = false; });
+    showReferralDiscount();
+  }
+
+
+  async function showReferralDiscount() {
+    const note = document.getElementById("referral-discount");
+    if (!note) return;
+    try {
+      const { data, error } = await client.rpc("obter_resumo_desconto_indicacao");
+      if (error || !data) return;
+      const friendDiscount = Number(data.desconto_amigo || 0);
+      const creditDiscount = Number(data.desconto_credito || 0);
+      const totalDiscount = friendDiscount + creditDiscount;
+      if (totalDiscount <= 0) return;
+      const money = (value) => Number(value || 0).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL",
+      });
+      const parts = [];
+      if (friendDiscount > 0) parts.push(`${money(friendDiscount)} de desconto de indicação`);
+      if (creditDiscount > 0) parts.push(`${money(creditDiscount)} em créditos do Indique e Ganhe`);
+      note.textContent = `Você tem ${parts.join(" e ")}. No plano anual, o valor calculado no checkout será ${money(data.valor_final_anual)}.`;
+      note.hidden = false;
+    } catch (_) {
+      // Sem a migration do Indique e Ganhe, a tela de planos segue igual.
+    }
   }
 
   buttons.forEach((button) => {

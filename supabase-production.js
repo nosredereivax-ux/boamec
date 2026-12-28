@@ -154,6 +154,145 @@
     return profile?.status === "ativo" && normalizePermissions(profile).includes("usuarios");
   }
 
+
+  /* Indique e Ganhe: captura o codigo do link, guarda durante cadastro
+     e confirmacao de e-mail, e vincula somente depois que a empresa
+     nova existe. Se a migration ainda nao rodou, as chamadas falham em
+     silencio e o codigo fica guardado para tentar no proximo acesso. */
+  const REFERRAL_CODE_KEY = "boamec-referral-code";
+  const REFERRAL_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{5,19}$/;
+  const REFERRAL_HANDLED_KEY = "boamec-referral-handled";
+
+  function normalizeReferralCode(value) {
+    const code = String(value || "").trim().toUpperCase();
+    return REFERRAL_CODE_PATTERN.test(code) ? code : "";
+  }
+
+  function readStoredReferralCode() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(REFERRAL_CODE_KEY) || "null");
+      const code = normalizeReferralCode(stored?.code);
+      const capturedAt = Date.parse(stored?.capturedAt || "");
+      if (!code || !Number.isFinite(capturedAt) || Date.now() - capturedAt > 90 * 86400000) {
+        localStorage.removeItem(REFERRAL_CODE_KEY);
+        return "";
+      }
+      return code;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function storeReferralCode(code) {
+    const normalized = normalizeReferralCode(code);
+    if (!normalized) return "";
+    try {
+      localStorage.setItem(REFERRAL_CODE_KEY, JSON.stringify({
+        code: normalized,
+        capturedAt: new Date().toISOString(),
+      }));
+    } catch (_) {}
+    return normalized;
+  }
+
+  function clearStoredReferralCode() {
+    try { localStorage.removeItem(REFERRAL_CODE_KEY); } catch (_) {}
+  }
+
+  function captureReferralCode() {
+    let codeFromUrl = "";
+    try {
+      codeFromUrl = normalizeReferralCode(
+        new URLSearchParams(window.location.search).get("ref")
+      );
+    } catch (_) {}
+
+    const code = codeFromUrl ? storeReferralCode(codeFromUrl) : readStoredReferralCode();
+    if (!code) return "";
+
+    const form = document.getElementById("login-form");
+    if (codeFromUrl && form && form.dataset.mode !== "signup") {
+      setSignupMode(true);
+    }
+
+    let banner = document.getElementById("referral-signup-banner");
+    if (!banner && form) {
+      banner = document.createElement("aside");
+      banner.id = "referral-signup-banner";
+      banner.className = "referral-signup-banner";
+      const submit = form.querySelector("[data-action='login']");
+      form.insertBefore(banner, submit || null);
+    }
+    if (banner) {
+      banner.textContent = "Você foi indicado para o BOAMEC. Ao criar sua conta, você ganha 10% de desconto na primeira compra do plano anual, pagando R$ 627,30.";
+    }
+
+    if (codeFromUrl) registerReferralClick(codeFromUrl);
+    return code;
+  }
+
+  async function registerReferralClick(code) {
+    const normalized = normalizeReferralCode(code);
+    if (!normalized) return false;
+    const guardKey = `boamec-referral-click-${normalized}`;
+    try {
+      if (sessionStorage.getItem(guardKey)) return true;
+    } catch (_) {}
+
+    try {
+      const { error } = await client.rpc("registrar_clique_indicacao", {
+        p_codigo: normalized,
+        p_agente: navigator.userAgent || "",
+      });
+      if (error) return false;
+      try { sessionStorage.setItem(guardKey, "1"); } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function linkReferralIfNeeded(profile) {
+    if (!profile || profile.cargo !== "Administrador" || profile.status !== "ativo") {
+      return null;
+    }
+    const code = readStoredReferralCode()
+      || normalizeReferralCode(window.BOAMEC_BACKEND.user?.user_metadata?.referral_code);
+    if (!code) return null;
+    const handledKey = `${profile.empresa_id}:${code}`;
+    try {
+      if (localStorage.getItem(REFERRAL_HANDLED_KEY) === handledKey) return null;
+    } catch (_) {}
+
+    try {
+      const { data, error } = await client.rpc("vincular_indicacao_empresa", {
+        p_codigo: code,
+      });
+      if (error) {
+        console.warn("[BOAMEC] Indique e Ganhe ainda nao disponivel para vincular:", error.message);
+        return null;
+      }
+      const definitive = [
+        "vinculada", "ja_vinculada", "empresa_ja_indicada", "codigo_invalido",
+        "autoindicacao", "empresa_ja_cliente", "mesmo_documento", "mesmo_email",
+      ];
+      if (data?.ok || definitive.includes(data?.motivo)) {
+        clearStoredReferralCode();
+        try { localStorage.setItem(REFERRAL_HANDLED_KEY, handledKey); } catch (_) {}
+      }
+      return data;
+    } catch (error) {
+      console.warn("[BOAMEC] Nao foi possivel vincular a indicacao agora:", error);
+      return null;
+    }
+  }
+
+  async function getReferralDashboard() {
+    const { data, error } = await client.rpc("obter_painel_indicacao");
+    if (error) throw error;
+    return data;
+  }
+
   /* ─────────────────────────────────────────────
      3. Estado interno do backend
   ───────────────────────────────────────────── */
@@ -172,6 +311,7 @@
     logoutUser: signOut,
     loadSession,
     registerCompany,
+    getReferralDashboard,
     showOnboarding,
     isSubscriptionValid,
 
@@ -245,6 +385,8 @@
     if (passwordInput) passwordInput.autocomplete = enabled ? "new-password" : "current-password";
     if (submit) submit.textContent = enabled ? "Criar conta grátis" : "Entrar";
     if (remember) remember.hidden = enabled;
+    const referralBanner = document.getElementById("referral-signup-banner");
+    if (referralBanner) referralBanner.hidden = !enabled;
     if (google) google.hidden = enabled;
     if (security) security.hidden = enabled;
     setLoginMessage("");
@@ -388,6 +530,8 @@
     window.BOAMEC_BACKEND.profile = profile;
     window.BOAMEC_BACKEND.company = company;
     window.BOAMEC_BACKEND.subscription = subscription;
+
+    await linkReferralIfNeeded(profile);
 
     // C9: troca de conta nao pode vazar dados. Zera todas as listas antes de
     // carregar os dados da nova empresa: loadAllData so substituia listas
@@ -593,12 +737,15 @@
     }
 
     try {
+      const referralCode = readStoredReferralCode();
       const { data, error } = await client.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: window.location.origin,
-          data: { nome_fantasia, nome },
+          emailRedirectTo: referralCode
+            ? `${window.location.origin}/?ref=${encodeURIComponent(referralCode)}`
+            : window.location.origin,
+          data: { nome_fantasia, nome, referral_code: referralCode || null },
         },
       });
 
@@ -643,13 +790,16 @@
     window.BOAMEC_BACKEND.rememberMe = remember;
     try { localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0"); } catch (_) {}
     ensureClientMatchesRemember(remember);
+    const referralCode = readStoredReferralCode();
     callShowLogin("Abrindo login com Google...");
 
     try {
       const { error } = await client.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: referralCode
+            ? `${window.location.origin}/?ref=${encodeURIComponent(referralCode)}`
+            : window.location.origin,
           queryParams: { prompt: "select_account" },
         },
       });
@@ -2614,6 +2764,7 @@
     if (googleBtn) googleBtn.classList.remove("hidden");
 
     bindOnboardingEvents();
+    captureReferralCode();
     console.info("[BOAMEC] Backend Supabase ativo.");
 
     // Se NÃO for um retorno OAuth (URL sem #access_token), verifica sessão salva normalmente

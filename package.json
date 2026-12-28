@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node ./scripts/build-config.mjs",
     "dev": "node ./scripts/build-config.mjs && npx serve .",
-    "check": "node --check app.js && node --check supabase-production.js && node --check scripts/build-config.mjs"
+    "check": "node --check app.js && node --check supabase-production.js && node --check planos.js && node --check api/_indicacao.js && node --check api/mercadopago/checkout.js && node --check api/mercadopago/webhook.js && node --check scripts/build-config.mjs"
   },
   "engines": {
     "node": ">=20"
