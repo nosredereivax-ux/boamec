@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="BOAMEC" />
-    <link rel="stylesheet" href="./styles.css?v=5" />
+    <link rel="stylesheet" href="./styles.css?v=6" />
     <link rel="stylesheet" href="./produtos.css?v=1" />
   </head>
   <body>
@@ -45,17 +45,27 @@
             <span>E-mail</span>
             <input id="login-email" type="email" autocomplete="username" placeholder="voce@oficina.com" required />
           </label>
-          <label class="field">
-            <span>Senha</span>
+          <p class="login-recovery-help" id="login-recovery-help" hidden></p>
+          <label class="field" id="login-password-field">
+            <span id="login-password-label">Senha</span>
             <input id="login-password" type="password" autocomplete="current-password" placeholder="Digite sua senha" required minlength="6" />
           </label>
+          <label class="field" id="login-password-confirm-field" hidden>
+            <span>Confirmar nova senha</span>
+            <input id="login-password-confirm" type="password" autocomplete="new-password" placeholder="Digite a nova senha de novo" minlength="6" />
+          </label>
+          <div class="login-forgot-row" id="login-forgot-field">
+            <button class="login-forgot" id="login-forgot" type="button">Esqueceu a senha?</button>
+          </div>
           <label class="login-check" id="login-remember-field">
             <input id="login-remember" type="checkbox" checked />
             <span>Manter conectado neste aparelho</span>
           </label>
           <p class="login-error" id="login-error" role="alert" aria-live="polite"></p>
+          <p class="login-feedback" id="login-feedback" role="status" aria-live="polite" hidden></p>
           <aside class="payment-feedback" id="payment-feedback-login" role="status" aria-live="polite" hidden></aside>
           <button class="login-submit" data-action="login" type="submit">Entrar</button>
+          <button class="login-back" id="login-back" type="button" hidden>Voltar para entrar</button>
           <button class="login-google" data-action="google-login" id="login-google" type="button">
             <span class="google-mark">G</span>
             <span>Entrar com Google</span>
@@ -67,7 +77,7 @@
         <small>Use o usuario e senha enviados pela BOAMEC.</small>
         </div>
 
-        <p class="login-register-hint">
+        <p class="login-register-hint" id="login-register-hint">
           <span id="login-register-copy">Novo por aqui?</span>
           <button class="login-mode-toggle" id="login-mode-toggle" type="button">Crie sua conta</button>
         </p>
@@ -569,9 +579,9 @@
 
     <script src="./config.js?v=2"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="./app.js?v=4"></script>
+    <script src="./app.js?v=5"></script>
     <script src="./produtos-cadastro.js?v=1"></script>
     <script src="./pdv.js?v=1"></script>
-    <script src="./supabase-production.js?v=6"></script>
+    <script src="./supabase-production.js?v=7"></script>
   </body>
 </html>

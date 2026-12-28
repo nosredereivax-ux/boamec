@@ -50,7 +50,13 @@
       document.getElementById("login-remember-field").hidden = signup;
       document.getElementById("login-google").hidden = signup;
       document.getElementById("login-security").hidden = signup;
+      const forgotField = document.getElementById("login-forgot-field");
+      if (forgotField) forgotField.hidden = signup;
       document.getElementById("login-error").textContent = "";
+    });
+    document.getElementById("login-forgot")?.addEventListener("click", () => {
+      const errEl = document.getElementById("login-error");
+      if (errEl) errEl.textContent = "Recuperação de senha indisponível neste ambiente. Contate o suporte.";
     });
     console.info("[BOAMEC] Modo local ativo (productionAuth desativado ou bibliotecas ausentes).");
     return;
@@ -118,13 +124,43 @@
     Financeiro:    ["inicio", "financeiro", "relatorios"],
     Atendente:     ["inicio", "agenda", "os", "clientes"],
   };
-  const authLinkType = (() => {
+  const authLinkParams = (() => {
     try {
-      return new URLSearchParams(String(window.location.hash || "").replace(/^#/, "")).get("type") || "";
+      const hash = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
+      const search = new URLSearchParams(String(window.location.search || ""));
+      return {
+        type: hash.get("type") || search.get("type") || "",
+        error: hash.get("error") || search.get("error") || "",
+        errorCode: hash.get("error_code") || search.get("error_code") || "",
+      };
     } catch (_) {
-      return "";
+      return { type: "", error: "", errorCode: "" };
     }
   })();
+  const authLinkType = authLinkParams.type;
+  const authLinkError = authLinkParams.error || authLinkParams.errorCode;
+  // Recuperacao de senha: a sessao temporaria do link nao pode abrir o
+  // sistema antes da troca da senha, nem ser barrada pela assinatura
+  // vencida. A marca em sessionStorage mantem a tela de nova senha se
+  // a pessoa recarregar a pagina depois que o token sai da URL.
+  const PASSWORD_RECOVERY_KEY = "boamec-password-recovery-pending";
+  const PASSWORD_RECOVERY_REDIRECT = "https://boamec.boasolucoesdigitais.com.br/";
+  let passwordRecoveryPending = authLinkType === "recovery";
+  try {
+    if (passwordRecoveryPending) sessionStorage.setItem(PASSWORD_RECOVERY_KEY, "1");
+    else if (sessionStorage.getItem(PASSWORD_RECOVERY_KEY) === "1") passwordRecoveryPending = true;
+  } catch (_) {}
+  function setPasswordRecoveryPending(value) {
+    passwordRecoveryPending = Boolean(value);
+    if (window.BOAMEC_BACKEND) {
+      window.BOAMEC_BACKEND.passwordRecoveryPending = passwordRecoveryPending;
+      if (passwordRecoveryPending) window.BOAMEC_BACKEND.pendingPasswordSetup = true;
+    }
+    try {
+      if (passwordRecoveryPending) sessionStorage.setItem(PASSWORD_RECOVERY_KEY, "1");
+      else sessionStorage.removeItem(PASSWORD_RECOVERY_KEY);
+    } catch (_) {}
+  }
 
   function normalizePermissions(profile) {
     if (profile?.cargo === "Administrador") return [...ALL_PERMISSIONS];
@@ -306,6 +342,8 @@
 
     // Auth público
     loginWithEmailPassword,
+    requestPasswordReset,
+    completePasswordRecovery,
     loginWithGoogle: signInWithGoogle,
     registerAccount,
     logoutUser: signOut,
@@ -343,7 +381,8 @@
     listUsers,
     manageUser,
     completeInvite,
-    pendingPasswordSetup: authLinkType === "invite" || authLinkType === "recovery",
+    pendingPasswordSetup: authLinkType === "invite" || passwordRecoveryPending,
+    passwordRecoveryPending,
     syncSaveBrand,
     syncDeleteClient,
     syncDeleteVehicle,
@@ -360,36 +399,101 @@
     if (el) el.textContent = msg || "";
   }
 
-  function setSignupMode(enabled) {
-    const loginTitle = document.getElementById("login-title");
-    const toggle = document.getElementById("login-mode-toggle");
-    const toggleCopy = document.getElementById("login-register-copy");
-    const companyField = document.getElementById("signup-company-field");
-    const nameField = document.getElementById("signup-name-field");
+  function setLoginFeedback(msg) {
+    const el = document.getElementById("login-feedback");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+
+  // Modos da tela de entrada: login, signup (criar conta), recovery
+  // (pedir o link por e-mail) e reset (criar a nova senha ao voltar
+  // pelo link). Um unico formulario, campos mostrados conforme o modo.
+  function setLoginMode(mode) {
+    const form = document.getElementById("login-form");
+    const signup = mode === "signup";
+    const recovery = mode === "recovery";
+    const reset = mode === "reset";
+    const show = (id, visible) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = !visible;
+    };
+    if (form) form.dataset.mode = mode;
+    const title = document.getElementById("login-title");
+    if (title) {
+      title.textContent = signup
+        ? "Criar sua conta"
+        : recovery
+          ? "Recuperar sua senha"
+          : reset
+            ? "Criar nova senha"
+            : "Entrar no sistema";
+    }
+    const help = document.getElementById("login-recovery-help");
+    if (help) {
+      help.hidden = !(recovery || reset);
+      help.textContent = recovery
+        ? "Digite o e-mail que você usa para entrar. Vamos enviar um link para esse e-mail. Abra o link e crie uma senha nova."
+        : reset
+          ? "Escolha uma senha nova com pelo menos 6 caracteres. Depois toque em Salvar nova senha."
+          : "";
+    }
+    show("signup-company-field", signup);
+    show("signup-name-field", signup);
     const companyInput = document.getElementById("signup-company");
     const nameInput = document.getElementById("signup-name");
+    if (companyInput) companyInput.required = signup;
+    if (nameInput) nameInput.required = signup;
+    const emailInput = document.getElementById("login-email");
+    if (emailInput) {
+      emailInput.required = true;
+      emailInput.readOnly = reset;
+    }
+    show("login-password-field", !recovery);
     const passwordInput = document.getElementById("login-password");
+    if (passwordInput) {
+      passwordInput.required = !recovery;
+      passwordInput.autocomplete = signup || reset ? "new-password" : "current-password";
+      passwordInput.placeholder = reset ? "Crie uma nova senha" : "Digite sua senha";
+      if (recovery || reset) passwordInput.value = "";
+    }
+    const passwordLabel = document.getElementById("login-password-label");
+    if (passwordLabel) passwordLabel.textContent = reset ? "Nova senha" : "Senha";
+    show("login-password-confirm-field", reset);
+    const confirmInput = document.getElementById("login-password-confirm");
+    if (confirmInput) {
+      confirmInput.required = reset;
+      if (!reset) confirmInput.value = "";
+    }
+    show("login-forgot-field", mode === "login");
+    show("login-remember-field", mode === "login");
+    show("login-back", recovery);
+    show("login-google", mode === "login");
+    show("login-security", mode === "login");
+    show("login-register-hint", mode === "login" || signup);
+    const toggle = document.getElementById("login-mode-toggle");
+    if (toggle) toggle.textContent = signup ? "Já tenho uma conta" : "Crie sua conta";
+    const toggleCopy = document.getElementById("login-register-copy");
+    if (toggleCopy) toggleCopy.textContent = signup ? "Já tem cadastro?" : "Novo por aqui?";
     const submit = document.querySelector("[data-action='login']");
-    const remember = document.getElementById("login-remember-field");
-    const google = document.getElementById("login-google");
-    const security = document.getElementById("login-security");
-
-    document.getElementById("login-form")?.setAttribute("data-mode", enabled ? "signup" : "login");
-    if (loginTitle) loginTitle.textContent = enabled ? "Criar sua conta" : "Entrar no sistema";
-    if (toggle) toggle.textContent = enabled ? "Já tenho uma conta" : "Crie sua conta";
-    if (toggleCopy) toggleCopy.textContent = enabled ? "Já tem cadastro?" : "Novo por aqui?";
-    if (companyField) companyField.hidden = !enabled;
-    if (nameField) nameField.hidden = !enabled;
-    if (companyInput) companyInput.required = enabled;
-    if (nameInput) nameInput.required = enabled;
-    if (passwordInput) passwordInput.autocomplete = enabled ? "new-password" : "current-password";
-    if (submit) submit.textContent = enabled ? "Criar conta grátis" : "Entrar";
-    if (remember) remember.hidden = enabled;
+    if (submit) {
+      submit.disabled = false;
+      submit.textContent = signup
+        ? "Criar conta grátis"
+        : recovery
+          ? "Enviar link para meu e-mail"
+          : reset
+            ? "Salvar nova senha"
+            : "Entrar";
+    }
     const referralBanner = document.getElementById("referral-signup-banner");
-    if (referralBanner) referralBanner.hidden = !enabled;
-    if (google) google.hidden = enabled;
-    if (security) security.hidden = enabled;
+    if (referralBanner) referralBanner.hidden = !signup;
     setLoginMessage("");
+    setLoginFeedback("");
+  }
+
+  function setSignupMode(enabled) {
+    setLoginMode(enabled ? "signup" : "login");
   }
 
   document.getElementById("login-mode-toggle")?.addEventListener("click", () => {
@@ -397,14 +501,51 @@
     setSignupMode(form?.dataset.mode !== "signup");
   });
 
+  document.getElementById("login-forgot")?.addEventListener("click", () => {
+    // Reaproveita o e-mail ja digitado: a pessoa so confere e envia.
+    setLoginMode("recovery");
+    const emailInput = document.getElementById("login-email");
+    if (emailInput && !emailInput.value.trim()) emailInput.focus();
+    else document.querySelector("[data-action='login']")?.focus();
+  });
+
+  document.getElementById("login-back")?.addEventListener("click", () => {
+    setLoginMode("login");
+    document.getElementById("login-password")?.focus();
+  });
+
+  // O submit do formulario e tratado primeiro em app.js (login/cadastro).
+  // Nos modos recovery e reset, intercepta na captura para nao tentar
+  // entrar com senha vazia nem criar conta.
+  document.getElementById("login-form")?.addEventListener("submit", (event) => {
+    const mode = event.currentTarget?.dataset.mode;
+    if (mode !== "recovery" && mode !== "reset") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (mode === "recovery") requestPasswordReset();
+    else completePasswordRecovery();
+  }, true);
 
   function setLoginLoading(loading) {
     const btn = document.querySelector("[data-action='login']");
     if (!btn) return;
+    const mode = document.getElementById("login-form")?.dataset.mode;
     btn.disabled = loading;
     btn.textContent = loading
-      ? (document.getElementById("login-form")?.dataset.mode === "signup" ? "Criando conta..." : "Entrando...")
-      : (document.getElementById("login-form")?.dataset.mode === "signup" ? "Criar conta grátis" : "Entrar");
+      ? mode === "signup"
+        ? "Criando conta..."
+        : mode === "recovery"
+          ? "Enviando..."
+          : mode === "reset"
+            ? "Salvando..."
+            : "Entrando..."
+      : mode === "signup"
+        ? "Criar conta grátis"
+        : mode === "recovery"
+          ? "Enviar link para meu e-mail"
+          : mode === "reset"
+            ? "Salvar nova senha"
+            : "Entrar";
   }
 
   function callShowLogin(msg) {
@@ -782,6 +923,147 @@
     }
   }
 
+  // Pedido do link de recuperacao. A resposta e neutra de proposito:
+  // nao revela se o e-mail tem conta ou nao. So o limite de envio e a
+  // falta de conexao sao avisados, porque a pessoa precisa saber que
+  // o pedido nao saiu.
+  let _resetCooldownTimer = null;
+  async function requestPasswordReset() {
+    const emailInput = document.getElementById("login-email");
+    const email = emailInput?.value.trim().toLowerCase() || "";
+    setLoginMessage("");
+    setLoginFeedback("");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setLoginMessage("Digite seu e-mail completo, por exemplo voce@oficina.com.");
+      emailInput?.focus();
+      return false;
+    }
+    setLoginLoading(true);
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: PASSWORD_RECOVERY_REDIRECT,
+      });
+      if (error) {
+        const detail = String(error.message || "").toLowerCase();
+        const code = String(error.code || "").toLowerCase();
+        if (error.status === 429 || code.includes("rate") || detail.includes("rate limit") || detail.includes("too many")) {
+          setLoginMessage("Muitos pedidos de recuperação em pouco tempo. Aguarde alguns minutos e tente de novo. Se continuar, fale com o suporte da BOAMEC.");
+          setLoginLoading(false);
+          return false;
+        }
+        if (/fetch|network|offline|failed to fetch/i.test(detail)) {
+          setLoginMessage("Sem conexão com o servidor. Verifique sua internet e tente de novo.");
+          setLoginLoading(false);
+          return false;
+        }
+        // Qualquer outro erro recebe a mesma resposta neutra, para nao
+        // revelar se o e-mail existe. O detalhe fica no console.
+        console.warn("[BOAMEC] Pedido de recuperação retornou erro:", error);
+      }
+      setLoginFeedback("Se esse e-mail tiver uma conta no BOAMEC, enviamos um link para criar uma senha nova. Confira sua caixa de entrada e também o spam ou lixo eletrônico. O link vale por pouco tempo.");
+      // Trava o botao por 60 segundos para evitar pedidos repetidos,
+      // que esgotam o limite de e-mails do Supabase.
+      const submit = document.querySelector("[data-action='login']");
+      let seconds = 60;
+      if (submit) {
+        submit.disabled = true;
+        submit.textContent = `Aguarde ${seconds} segundos para pedir outro link`;
+      }
+      if (_resetCooldownTimer) clearInterval(_resetCooldownTimer);
+      _resetCooldownTimer = setInterval(() => {
+        seconds -= 1;
+        if (seconds <= 0) {
+          clearInterval(_resetCooldownTimer);
+          _resetCooldownTimer = null;
+          setLoginLoading(false);
+          return;
+        }
+        if (submit) submit.textContent = `Aguarde ${seconds} segundos para pedir outro link`;
+      }, 1000);
+      return true;
+    } catch (err) {
+      console.error("[BOAMEC] Erro inesperado no pedido de recuperação:", err);
+      setLoginLoading(false);
+      setLoginMessage("Não foi possível pedir a recuperação agora. Verifique sua internet e tente de novo.");
+      return false;
+    }
+  }
+
+  function passwordUpdateErrorMessage(error) {
+    const detail = String(error?.message || "").toLowerCase();
+    const code = String(error?.code || "").toLowerCase();
+    if (code.includes("same_password") || detail.includes("different from the old") || detail.includes("should be different")) {
+      return "A nova senha precisa ser diferente da senha atual. Escolha outra senha.";
+    }
+    if (detail.includes("password") || detail.includes("weak")) {
+      return "A senha não atende aos requisitos. Escolha uma senha mais forte, com pelo menos 6 caracteres.";
+    }
+    if (/fetch|network|offline|failed to fetch/i.test(detail)) {
+      return "Sem conexão com o servidor. Verifique sua internet e tente de novo.";
+    }
+    return "Não foi possível salvar a nova senha agora. Tente de novo. Se o link tiver vencido, volte e peça um link novo em Esqueceu a senha.";
+  }
+
+  // Volta pelo link do e-mail: mostra a tela de nova senha na propria
+  // tela de entrada, antes de abrir o sistema ou conferir assinatura.
+  function showResetPasswordForm(email) {
+    setPasswordRecoveryPending(true);
+    if (typeof showLogin === "function") showLogin("");
+    setLoginMode("reset");
+    const emailInput = document.getElementById("login-email");
+    if (emailInput && email) emailInput.value = email;
+    cleanAuthUrl();
+    document.getElementById("login-password")?.focus();
+  }
+
+  async function completePasswordRecovery() {
+    const password = document.getElementById("login-password")?.value || "";
+    const confirmation = document.getElementById("login-password-confirm")?.value || "";
+    setLoginMessage("");
+    setLoginFeedback("");
+    if (password.length < 6) {
+      setLoginMessage("A nova senha precisa ter pelo menos 6 caracteres.");
+      document.getElementById("login-password")?.focus();
+      return false;
+    }
+    if (password !== confirmation) {
+      setLoginMessage("As senhas não conferem. Digite a mesma senha nos dois campos.");
+      document.getElementById("login-password-confirm")?.focus();
+      return false;
+    }
+    setLoginLoading(true);
+    try {
+      const { data: sessionData } = await client.auth.getSession();
+      if (!sessionData?.session?.user) {
+        setPasswordRecoveryPending(false);
+        setLoginMode("recovery");
+        setLoginMessage("Este link de recuperação venceu ou já foi usado. Peça um link novo aqui.");
+        return false;
+      }
+      const { error } = await client.auth.updateUser({ password });
+      if (error) {
+        setLoginLoading(false);
+        setLoginMessage(passwordUpdateErrorMessage(error));
+        return false;
+      }
+      setPasswordRecoveryPending(false);
+      window.BOAMEC_BACKEND.pendingPasswordSetup = false;
+      cleanAuthUrl();
+      setLoginMode("login");
+      setLoginFeedback("Senha alterada com sucesso. Entrando no sistema...");
+      // Agora sim segue o caminho normal: perfil, empresa e assinatura.
+      _sessionInitialized = false;
+      const entered = await loadSession();
+      if (entered) callToast("Senha alterada com sucesso.");
+      return entered;
+    } catch (err) {
+      console.error("[BOAMEC] Erro inesperado ao salvar nova senha:", err);
+      setLoginLoading(false);
+      setLoginMessage("Não foi possível salvar a nova senha agora. Verifique sua internet e tente de novo.");
+      return false;
+    }
+  }
+
   async function signInWithGoogle() {
     // M19: o OAuth tambem respeita "Manter conectado" — o cliente
     // precisa ser recriado antes do redirect, senao a sessao de retorno
@@ -882,7 +1164,21 @@
 
     if (!user) {
       cleanAuthUrl();
-      callShowLogin();
+      if (authLinkError || passwordRecoveryPending) {
+        setPasswordRecoveryPending(false);
+        callShowLogin("");
+        setLoginMode("recovery");
+        setLoginMessage("Este link de recuperação venceu ou já foi usado. Peça um link novo aqui.");
+      } else {
+        callShowLogin();
+      }
+      return false;
+    }
+
+    // Link de recuperacao: troca a senha antes de perfil e assinatura.
+    if (passwordRecoveryPending) {
+      window.BOAMEC_BACKEND.user = user;
+      showResetPasswordForm(user.email || "");
       return false;
     }
 
@@ -2487,11 +2783,7 @@
   async function completeInvite(password) {
     const { error } = await client.auth.updateUser({ password });
     if (error) {
-      const detail = String(error.message || "").toLowerCase();
-      if (detail.includes("password") || detail.includes("weak")) {
-        throw new Error("A senha não atende aos requisitos. Escolha uma senha mais forte.");
-      }
-      throw new Error("Não foi possível definir sua senha agora. Tente novamente.");
+      throw new Error(passwordUpdateErrorMessage(error));
     }
     window.BOAMEC_BACKEND.pendingPasswordSetup = false;
     await registerUserAccess(window.BOAMEC_BACKEND.profile);
@@ -2649,8 +2941,18 @@
       // expirada) em vez de apaga-la com a tela de login vazia.
       const pendingMsg = _pendingLoginMessage;
       _pendingLoginMessage = "";
+      setPasswordRecoveryPending(false);
       clearLocalAppState();
       callShowLogin(pendingMsg || "Sessão encerrada com segurança.");
+      setLoginMode("login");
+      if (pendingMsg) setLoginMessage(pendingMsg);
+      return;
+    }
+
+    if (event === "PASSWORD_RECOVERY" && session?.user) {
+      _sessionInitialized = true;
+      window.BOAMEC_BACKEND.user = session.user;
+      showResetPasswordForm(session.user.email || "");
       return;
     }
 
@@ -2659,6 +2961,12 @@
     if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && session?.user) {
       if (_sessionInitialized) return; // Evita chamadas duplicadas
       _sessionInitialized = true;
+
+      if (passwordRecoveryPending) {
+        window.BOAMEC_BACKEND.user = session.user;
+        showResetPasswordForm(session.user.email || "");
+        return;
+      }
 
       window.BOAMEC_BACKEND.user = session.user;
 
@@ -2725,11 +3033,25 @@
     if (!sessionData?.session?.user) {
       console.warn("[BOAMEC] Sessão OAuth não encontrada.");
       _sessionInitialized = false;
-      callShowLogin("Não foi possível autenticar com o Google. Tente novamente.");
+      if (authLinkError || passwordRecoveryPending) {
+        setPasswordRecoveryPending(false);
+        callShowLogin("");
+        setLoginMode("recovery");
+        setLoginMessage("Este link de recuperação venceu ou já foi usado. Peça um link novo aqui.");
+      } else {
+        callShowLogin("Não foi possível autenticar com o Google. Tente novamente.");
+      }
       return;
     }
 
     const user = sessionData.session.user;
+
+    // Link de recuperacao nao e login comum: primeiro a nova senha.
+    if (passwordRecoveryPending) {
+      window.BOAMEC_BACKEND.user = user;
+      showResetPasswordForm(user.email || "");
+      return;
+    }
     window.BOAMEC_BACKEND.user = user;
 
     console.info("[BOAMEC] Sessão OAuth obtida para:", user.email);

@@ -3885,3 +3885,59 @@ body.login-active .login-screen {
     grid-template-columns: 1fr;
   }
 }
+
+/* Recuperacao de senha: alvo grande e leitura facil na tela de entrada */
+.login-forgot-row { display: flex; justify-content: flex-end; margin-top: -6px; }
+.login-forgot {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid rgba(217, 162, 255, 0.45);
+  border-radius: 8px;
+  background: rgba(184, 75, 236, 0.14);
+  color: #efc9ff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.login-forgot:hover { background: rgba(184, 75, 236, 0.24); }
+.login-forgot:focus-visible, .login-back:focus-visible {
+  outline: 3px solid #d9a2ff;
+  outline-offset: 3px;
+}
+.login-recovery-help {
+  margin: 0;
+  padding: 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.45;
+}
+.login-feedback {
+  margin: 0;
+  padding: 14px;
+  border-radius: 8px;
+  background: rgba(46, 204, 113, 0.16);
+  border: 1px solid rgba(46, 204, 113, 0.45);
+  color: #b9f6d2;
+  font-size: 16px;
+  font-weight: 850;
+  line-height: 1.45;
+}
+.login-back {
+  min-height: 52px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--white);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.login-card .field input { min-height: 52px; font-size: 16px; }
