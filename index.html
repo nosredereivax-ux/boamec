@@ -372,7 +372,11 @@
             <button class="soft-button talao-add" data-action="talao-add-service" type="button"><span data-icon="plus"></span>Adicionar serviço</button>
 
             <h2 class="talao-section">Peças</h2>
-            <div class="talao-head" aria-hidden="true"><span>Peça</span><span>Valor R$</span><span></span></div>
+            <button class="primary-button talao-photo" data-action="talao-photo-parts" type="button">Lançar peças pela foto da nota</button>
+            <input id="talao-photo-input" type="file" accept="image/*" capture="environment" hidden />
+            <p class="talao-photo-status" id="talao-photo-status" aria-live="polite"></p>
+            <button class="soft-button talao-photo-undo" id="talao-photo-undo" data-action="talao-photo-undo" type="button" hidden>Desfazer lançamento da foto</button>
+            <div class="talao-head talao-head-parts" aria-hidden="true"><span>Peça</span><span>Qtd</span><span>Valor un. R$</span><span></span></div>
             <div id="talao-parts"></div>
             <datalist id="talao-products"></datalist>
             <button class="soft-button talao-add" data-action="talao-add-part" type="button"><span data-icon="plus"></span>Adicionar peça</button>

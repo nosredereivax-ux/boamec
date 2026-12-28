@@ -3778,6 +3778,33 @@ body.login-active .login-screen {
   grid-template-columns: 1fr 170px 48px;
   gap: 0;
 }
+.talao-head-parts,
+.talao-row-part {
+  grid-template-columns: 1fr 90px 170px 48px;
+}
+.talao-row .talao-item-qty {
+  border-left: 0;
+  text-align: center;
+}
+.talao-photo {
+  width: 100%;
+  min-height: 64px;
+  margin: 12px 0 4px;
+  font-size: 19px;
+  font-weight: 900;
+}
+.talao-photo-status {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.talao-photo-status:empty { display: none; }
+.talao-photo-undo { margin-top: 10px; min-height: 52px; font-size: 16px; }
+.talao-row-photo input {
+  background: #fff7e0;
+  border-color: #d9a441;
+}
 .talao-head span {
   padding: 8px 14px;
   border: 1px solid var(--line);
@@ -3880,6 +3907,10 @@ body.login-active .login-screen {
   .talao-head,
   .talao-row {
     grid-template-columns: 1fr 118px 44px;
+  }
+  .talao-head-parts,
+  .talao-row-part {
+    grid-template-columns: 1fr 64px 118px 44px;
   }
   .talao-actions {
     grid-template-columns: 1fr;
