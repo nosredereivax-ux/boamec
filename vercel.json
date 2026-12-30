@@ -45,12 +45,40 @@
       "destination": "/planos.html"
     },
     {
-      "source": "/vendas",
-      "destination": "/vendas.html"
-    },
-    {
       "source": "/((?!.*\\.).*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/vendas",
+      "destination": "https://www.boasolucoesdigitais.com.br/boamec",
+      "permanent": false
+    },
+    {
+      "source": "/vendas.html",
+      "destination": "https://www.boasolucoesdigitais.com.br/boamec",
+      "permanent": false
+    },
+    {
+      "source": "/vendas-os-cliente-servicos.svg",
+      "destination": "/assets/divulgacao/os-cliente-servicos.svg",
+      "permanent": false
+    },
+    {
+      "source": "/vendas-os-pecas-total.svg",
+      "destination": "/assets/divulgacao/os-pecas-total.svg",
+      "permanent": false
+    },
+    {
+      "source": "/vendas-pdv-balcao.svg",
+      "destination": "/assets/divulgacao/pdv-balcao.svg",
+      "permanent": false
+    },
+    {
+      "source": "/vendas-produto-foto-ia.svg",
+      "destination": "/assets/divulgacao/produto-foto-ia.svg",
+      "permanent": false
     }
   ]
 }

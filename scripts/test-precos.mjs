@@ -44,15 +44,16 @@ check("precos.js bate com o servidor", () => {
   }
 });
 
-check("landing publica com preco e trial consistentes", () => {
-  const vendas = read("vendas.html");
-  for (const text of ["R$ 59,90", "R$ 39,90", "R$ 478,80", "R$ 430,92", "30 dias grátis", "/?cadastro=1"]) {
-    assert.ok(vendas.includes(text), `vendas.html sem ${text}`);
-  }
-  assert.ok(!vendas.includes("697"), "landing ainda mostra preco antigo");
-  assert.ok(!vendas.includes("7 dias grátis"), "landing promete trial errado");
+check("pagina oficial e o Wix, sem landing /vendas", () => {
   const vercel = JSON.parse(read("vercel.json"));
-  assert.ok(vercel.rewrites.some((r) => r.source === "/vendas" && r.destination === "/vendas.html"));
+  assert.ok(!vercel.rewrites.some((r) => r.source === "/vendas"));
+  const redirect = vercel.redirects.find((r) => r.source === "/vendas");
+  assert.equal(redirect.destination, "https://www.boasolucoesdigitais.com.br/boamec");
+  for (const img of ["os-cliente-servicos", "os-pecas-total", "pdv-balcao", "produto-foto-ia"]) {
+    assert.ok(read(`assets/divulgacao/${img}.svg`).includes("<svg"), `imagem ${img} ausente`);
+  }
+  const sw = read("sw.js");
+  assert.ok(!sw.includes("vendas.html") && !sw.includes("vendas.css"));
 });
 
 check("planos e onboarding sem preco ou trial antigo", () => {

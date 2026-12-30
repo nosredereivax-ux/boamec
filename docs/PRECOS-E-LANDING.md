@@ -1,4 +1,4 @@
-# BOAMEC · Preços e landing de vendas
+# BOAMEC · Preços e página oficial
 
 Tabela vigente a partir de 30/12/2026:
 
@@ -18,15 +18,15 @@ Atualizar sempre junto:
 1. `precos.js`: valores exibidos no app e no banner de indicação.
 2. `api/_indicacao.js`: valores cobrados no checkout e aceitos no
    webhook, incluindo a tabela antiga só para compatibilidade.
-3. `planos.html` e `vendas.html`: texto estático das páginas.
+3. `planos.html` e a página oficial no Wix (boasolucoesdigitais.com.br/boamec): texto estático.
 4. Banco: migration `202612300014_precos_mensal_5990_anual_47880.sql`,
    rodada depois da `202612220013` do Indique e Ganhe.
 
-## Landing pública
+## Página oficial
 
-- Rota `/vendas`, arquivos `vendas.html` e `vendas.css`, sem login.
-- Chamada principal leva para `/?cadastro=1`, que abre direto o
-  criar conta com o teste de 30 dias.
+- A página de vendas oficial é a do Wix: https://www.boasolucoesdigitais.com.br/boamec
+- Não existe landing `/vendas` no BOAMEC; a rota redireciona para a página oficial do Wix.
+- As imagens de divulgação ficam em `assets/divulgacao/` neste domínio e a página do Wix aponta para elas.
 - `/planos` continua sendo a tela logada de pagamento.
 
 ## Compatibilidade com a tabela antiga
@@ -47,6 +47,6 @@ Atualizar sempre junto:
 1. Publicar o código.
 2. Rodar a migration 0013, se ainda não rodou.
 3. Rodar a migration 0014 e conferir Success.
-4. Abrir `/vendas`, `/planos` e testar um checkout mensal e um
+4. Abrir a página oficial do Wix, `/planos` e testar um checkout mensal e um
    anual sem concluir o pagamento, conferindo o valor no Mercado
    Pago.
