@@ -936,16 +936,17 @@ function renderReferralDashboard(data){
   const pending=Number(data?.credito_pendente||0);
   const reserved=Number(data?.credito_reservado||0);
   const used=Number(data?.credito_usado||0);
-  const availablePercent=Math.min(50,Math.round((available/697)*100));
+  const precos=window.BOAMEC_PRECOS||{anual:478.8,amigoAnual:430.92,creditoPorAmigo:47.88,tetoCreditoAnual:239.4};
+  const availablePercent=Math.min(50,Math.round((available/precos.anual)*100));
   const progress=Math.min(100,(paid/5)*100);
-  const steps=[1,2,3,4,5].map(step=>`<div class="referral-step ${paid>=step?"done":""}"><strong>${step} ${step===1?"amigo":"amigos"}</strong><span>${step*10}%</span><small>${money(step*69.7)}</small></div>`).join("");
+  const steps=[1,2,3,4,5].map(step=>`<div class="referral-step ${paid>=step?"done":""}"><strong>${step} ${step===1?"amigo":"amigos"}</strong><span>${step*10}%</span><small>${money(step*precos.creditoPorAmigo)}</small></div>`).join("");
   const indicated=Array.isArray(data?.indicados)?data.indicados:[];
   const credits=Array.isArray(data?.creditos)?data.creditos:[];
   const indicatedHtml=indicated.length?indicated.map(item=>`<div class="module-item"><div><strong>${escHtml(item.empresa||"Oficina indicada")}</strong><span>${escHtml(referralStatusLabel(item.status))}${item.libera_em&&item.status==="paga"?` · libera em ${escHtml(fmtDate(item.libera_em))}`:""}</span></div></div>`).join(""):'<div class="empty-state">Nenhum amigo cadastrado pelo seu link ainda.</div>';
   const creditsHtml=credits.length?credits.map(credit=>`<div class="module-item"><div><strong>${money(credit.valor_restante)} de ${money(credit.valor_original)}</strong><span>${escHtml(referralCreditStatusLabel(credit.status))} · válido até ${escHtml(fmtDate(credit.expira_em))}</span></div></div>`).join(""):'<div class="empty-state">Nenhum crédito gerado ainda.</div>';
   showModal("Indique e Ganhe","5 amigos no anual, 50% no seu anual",`
     <div class="referral-panel">
-      <p class="referral-intro">Cada amigo que assinar o plano anual pelo seu link vale 10% para você. Com 5 amigos, seu desconto chega a 50% no plano anual. Seu amigo também ganha 10% e paga ${money(627.3)} no anual.</p>
+      <p class="referral-intro">Cada amigo que assinar o plano anual pelo seu link vale 10% para você. Com 5 amigos, seu desconto chega a 50% no plano anual. Seu amigo também ganha 10% e paga ${money(precos.amigoAnual)} no anual.</p>
       <div class="referral-summary">
         <article><span>Crédito disponível</span><strong>${money(available)}</strong><small>${availablePercent}% do plano anual</small></article>
         <article><span>Aguardando liberação</span><strong>${money(pending)}</strong><small>Libera 7 dias após o pagamento do amigo</small></article>
@@ -959,7 +960,7 @@ function renderReferralDashboard(data){
         <button class="primary-button" data-action="copy-referral-link" type="button">Copiar link</button>
         <button class="soft-button green" data-action="share-referral-whatsapp" type="button">Enviar no WhatsApp</button>
       </div>
-      <p class="referral-rules">O crédito vale por 12 meses a partir da liberação e entra automaticamente na sua próxima compra ou renovação do plano anual, com teto de ${money(348.5)} por anual. Não conta indicação da própria oficina, mesmo CNPJ ou CPF, mesmo e-mail ou empresa que já era cliente. Crédito acima do teto fica para o próximo anual.</p>
+      <p class="referral-rules">O crédito vale por 12 meses a partir da liberação e entra automaticamente na sua próxima compra ou renovação do plano anual, com teto de ${money(precos.tetoCreditoAnual)} por anual. Não conta indicação da própria oficina, mesmo CNPJ ou CPF, mesmo e-mail ou empresa que já era cliente. Crédito acima do teto fica para o próximo anual.</p>
       ${reserved?`<p class="referral-note">${money(reserved)} está reservado em um checkout iniciado. Se o pagamento não for concluído em 24 horas, o crédito volta automaticamente.</p>`:""}
       ${used?`<p class="referral-note">Você já usou ${money(used)} em créditos de indicação.</p>`:""}
       <h3 class="modal-subtitle">Amigos indicados</h3>

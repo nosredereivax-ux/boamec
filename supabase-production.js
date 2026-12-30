@@ -236,6 +236,14 @@
   }
 
   function captureReferralCode() {
+    // Landing de vendas: /?cadastro=1 abre direto o criar conta.
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const formCadastro = document.getElementById("login-form");
+      if (params.get("cadastro") && formCadastro && formCadastro.dataset.mode !== "signup") {
+        setSignupMode(true);
+      }
+    } catch (_) {}
     let codeFromUrl = "";
     try {
       codeFromUrl = normalizeReferralCode(
@@ -260,7 +268,9 @@
       form.insertBefore(banner, submit || null);
     }
     if (banner) {
-      banner.textContent = "Você foi indicado para o BOAMEC. Ao criar sua conta, você ganha 10% de desconto na primeira compra do plano anual, pagando R$ 627,30.";
+      const amigoAnual = Number(window.BOAMEC_PRECOS?.amigoAnual || 430.92)
+        .toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      banner.textContent = `Você foi indicado para o BOAMEC. Ao criar sua conta, você ganha 10% de desconto na primeira compra do plano anual, pagando ${amigoAnual}.`;
     }
 
     if (codeFromUrl) registerReferralClick(codeFromUrl);

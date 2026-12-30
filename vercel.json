@@ -45,6 +45,10 @@
       "destination": "/planos.html"
     },
     {
+      "source": "/vendas",
+      "destination": "/vendas.html"
+    },
+    {
       "source": "/((?!.*\\.).*)",
       "destination": "/index.html"
     }

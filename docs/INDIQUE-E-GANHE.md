@@ -1,15 +1,15 @@
 # BOAMEC Indique e Ganhe
 
-Modelo aprovado em 22/12/2026.
+Modelo aprovado em 22/12/2026. Valores atualizados em 30/12/2026 com a nova tabela: mensal R$ 59,90 e anual R$ 478,80. Créditos já emitidos mantêm o valor histórico e checkout iniciado na tabela antiga continua honrado.
 
 ## Regras
 
 - O administrador encontra o recurso no Menu, em **Indique e Ganhe**.
 - O link tem o formato `https://boamec.boasolucoesdigitais.com.br/?ref=CODIGO`.
-- Cada amigo que paga o plano anual gera R$ 69,70 de crédito para quem indicou.
+- Cada amigo que paga o plano anual gera R$ 47,88 de crédito para quem indicou.
 - Degraus: 1 amigo = 10%, 2 = 20%, 3 = 30%, 4 = 40%, 5 = 50%.
-- O desconto aplicado em uma compra ou renovação anual tem teto de R$ 348,50. Crédito acima do teto fica para o próximo anual.
-- O amigo indicado ganha 10% na primeira compra anual e paga R$ 627,30.
+- O desconto aplicado em uma compra ou renovação anual tem teto de R$ 239,40. Crédito acima do teto fica para o próximo anual.
+- O amigo indicado ganha 10% na primeira compra anual e paga R$ 430,92.
 - O crédito libera 7 dias após o pagamento do amigo e vale por 12 meses a partir da liberação.
 - Não conta autoindicação, mesma empresa, mesmo CNPJ ou CPF, mesmo e-mail, empresa com mais de 30 dias ou empresa que já pagou o plano anual.
 - Uma empresa indicada gera crédito uma única vez.
@@ -44,9 +44,9 @@ Use duas empresas de teste com e-mails e documentos diferentes.
 2. Copie o link e abra em uma janela anônima.
 3. Confirme que o cadastro abre com o aviso de 10% no anual.
 4. Crie a empresa B pelo cadastro ou pelo Google e conclua a configuração da oficina.
-5. Na empresa B, abra Planos e confira o aviso de R$ 69,70 de desconto e valor anual de R$ 627,30.
+5. Na empresa B, abra Planos e confira o aviso de R$ 47,88 de desconto e valor anual de R$ 430,92.
 6. Pague o anual da empresa B em ambiente de teste do Mercado Pago.
-7. Na empresa A, confira o amigo como pago e o crédito de R$ 69,70 aguardando liberação.
+7. Na empresa A, confira o amigo como pago e o crédito de R$ 47,88 aguardando liberação.
 8. Para testar a liberação sem esperar 7 dias, ajuste somente no banco de teste a data `libera_em` do crédito para o passado e reabra o painel.
 9. Na empresa A, abra Planos e confira o crédito aplicado no anual.
 10. Inicie o checkout, abandone e confira o crédito reservado. Depois do vencimento da intenção, ele deve voltar.

@@ -81,6 +81,27 @@ export default async function handler(req, res) {
 
     if (prepared.ok && prepared.data?.intencao_id) {
       checkout = { ...checkout, ...prepared.data };
+      // Intencao nova calculada com tabela antiga no banco (migration de
+      // precos ainda nao rodada): nao cobra o preco velho. Cancela a
+      // reserva e segue no preco cheio atual. Intencao reutilizada com
+      // link ja criado e honrada como checkout iniciado antes da troca.
+      const stalePrice = !checkout.reutilizada &&
+        Math.round(Number(checkout.valor_original) * 100) !== Math.round(plan.unit_price * 100);
+      if (stalePrice) {
+        console.warn("Tabela de precos do banco desatualizada. Checkout segue no preco atual sem desconto.");
+        await callSupabaseRpc(supabaseUrl, serviceKey, "cancelar_checkout_indicacao", {
+          p_intencao_id: checkout.intencao_id,
+        }).catch(() => null);
+        checkout = {
+          intencao_id: null,
+          valor_original: plan.unit_price,
+          desconto_amigo: 0,
+          desconto_credito: 0,
+          valor_final: plan.unit_price,
+          mp_init_point: null,
+          expira_em: null,
+        };
+      }
       if (checkout.mp_init_point) {
         return send(res, 200, {
           init_point: checkout.mp_init_point,

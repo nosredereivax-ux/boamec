@@ -1,5 +1,6 @@
 import {
   PLAN_DETAILS,
+  classifyPlanPayment,
   callSupabaseRpc,
   isMissingReferralMigration,
   moneyEquals,
@@ -144,9 +145,9 @@ export default async function handler(req, res) {
         return response(res, 502, { error: "Não foi possível confirmar o desconto e o crédito da indicação." });
       }
     } else {
-      const isFullPrice = moneyEquals(paidAmount, PLAN_DETAILS[plano].unit_price);
-      const isFriendPrice = plano === "anual" && moneyEquals(paidAmount, 627.30);
-      if (!isFullPrice && !isFriendPrice) {
+      const classification = classifyPlanPayment(plano, paidAmount);
+      const isFriendPrice = classification.friend;
+      if (!classification.accepted) {
         return response(res, 400, { error: "Valor do pagamento inválido." });
       }
 

@@ -1,7 +1,31 @@
 export const PLAN_DETAILS = {
-  mensal: { title: "BOAMEC - Plano Mensal", unit_price: 97, days: 30 },
-  anual: { title: "BOAMEC - Plano Anual", unit_price: 697, days: 365 },
+  mensal: { title: "BOAMEC - Plano Mensal", unit_price: 59.90, days: 30 },
+  anual: { title: "BOAMEC - Plano Anual", unit_price: 478.80, days: 365 },
 };
+
+// Tabela anterior, aceita somente para honrar checkout ja iniciado
+// antes da troca de precos. Nenhum checkout novo usa estes valores.
+export const LEGACY_PLAN_PRICES = { mensal: 97, anual: 697 };
+export const FRIEND_ANNUAL_PRICE = 430.92;
+export const LEGACY_FRIEND_ANNUAL_PRICE = 627.30;
+
+export function classifyPlanPayment(plano, amount) {
+  const plan = PLAN_DETAILS[plano];
+  if (!plan) return { accepted: false, legacy: false, friend: false };
+  if (moneyEquals(amount, plan.unit_price)) {
+    return { accepted: true, legacy: false, friend: false };
+  }
+  if (plano === "anual" && moneyEquals(amount, FRIEND_ANNUAL_PRICE)) {
+    return { accepted: true, legacy: false, friend: true };
+  }
+  if (moneyEquals(amount, LEGACY_PLAN_PRICES[plano])) {
+    return { accepted: true, legacy: true, friend: false };
+  }
+  if (plano === "anual" && moneyEquals(amount, LEGACY_FRIEND_ANNUAL_PRICE)) {
+    return { accepted: true, legacy: true, friend: true };
+  }
+  return { accepted: false, legacy: false, friend: false };
+}
 
 export function serviceHeaders(serviceKey, extra = {}) {
   return {

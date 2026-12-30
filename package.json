@@ -7,7 +7,8 @@
   "scripts": {
     "build": "node ./scripts/build-config.mjs",
     "dev": "node ./scripts/build-config.mjs && npx serve .",
-    "check": "node --check app.js && node --check supabase-production.js && node --check planos.js && node --check api/_indicacao.js && node --check api/os/ler-nota-pecas.js && node --check api/produtos/ler-documento.js && node --check api/mercadopago/checkout.js && node --check api/mercadopago/webhook.js && node --check scripts/build-config.mjs"
+    "test:precos": "node ./scripts/test-precos.mjs",
+    "check": "node --check precos.js && node --check app.js && node --check supabase-production.js && node --check planos.js && node --check api/_indicacao.js && node --check api/os/ler-nota-pecas.js && node --check api/produtos/ler-documento.js && node --check api/mercadopago/checkout.js && node --check api/mercadopago/webhook.js && node --check scripts/build-config.mjs"
   },
   "engines": {
     "node": ">=20"
